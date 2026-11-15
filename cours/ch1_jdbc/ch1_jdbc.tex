@@ -19,6 +19,9 @@
   jcard/.style={rectangle, rounded corners=2pt, draw=qaline, thick, fill=qapanel,
     text=qatext, font=\scriptsize\sffamily, align=center, text width=1.55cm,
     inner sep=3pt},
+  etape/.style={jbox, font=\scriptsize\sffamily, minimum width=1.85cm, minimum height=1.05cm, text width=1.7cm},
+  niv/.style={rectangle, rounded corners=3pt, draw=#1, thick, fill=qapanel, text=qatext,
+    minimum width=7.6cm, minimum height=0.78cm, font=\scriptsize\sffamily, align=left, text width=7.3cm},
   jthread/.style={circle, draw=#1, very thick, fill=qapanel, text=qatext,
     font=\scriptsize\sffamily, minimum size=0.55cm, inner sep=0pt},
 }
@@ -98,6 +101,215 @@
 %		\end{enumerate}
 %	\end{frame}
 
+
+\section{Acc\'eder \`a une base de donn\'ees depuis un programme}
+
+% ----------------------------------------------------------------
+\begin{frame}{Deux mondes \`a faire communiquer}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[jgold, minimum width=3.6cm, minimum height=2.6cm, font=\footnotesize\sffamily, align=left] (prog) at (0,0)
+      {\textbf{Programme}\\[2pt]
+       {\color{qamuted}\scriptsize objets, variables, listes}\\
+       {\color{qamuted}\scriptsize types du langage}\\
+       {\color{qamuted}\scriptsize en m\'emoire, \'eph\'em\`ere}};
+    \node[jacc, minimum width=3.6cm, minimum height=2.6cm, font=\footnotesize\sffamily, align=left] (bd) at (9,0)
+      {\textbf{SGBD (serveur)}\\[2pt]
+       {\color{qamuted}\scriptsize tables, lignes, cl\'es}\\
+       {\color{qamuted}\scriptsize types SQL}\\
+       {\color{qamuted}\scriptsize sur disque, partag\'e, durable}};
+    \draw[-Stealth, thick, qaaccent2] ([yshift=5mm]prog.east) -- node[jlbl, above] {requ\^ete SQL (du texte)} ([yshift=5mm]bd.west);
+    \draw[-Stealth, thick, qaaccent] ([yshift=-5mm]bd.west) -- node[jlbl, below] {lignes de r\'esultat} ([yshift=-5mm]prog.east);
+    \node[jlbl, font=\scriptsize\sffamily] at (4.5,0) {r\'eseau + protocole du SGBD};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{1mm}
+  Quel que soit le langage, il faut r\'epondre aux m\^emes questions :
+  \begin{itemize}
+    \item \textbf{Se connecter} : o\`u est le serveur, avec quel compte, avec quel pilote ?
+    \item \textbf{Envoyer une requ\^ete} sans risque, avec des param\`etres (\alert{injection SQL}) ;
+    \item \textbf{Convertir} les lignes en donn\'ees du langage, et inversement ;
+    \item \textbf{Garder la base coh\'erente} : transactions, acc\`es concurrents.
+  \end{itemize}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Toujours les m\^emes \'etapes}
+  \begin{center}
+  \begin{tikzpicture}[node distance=0.35cm]
+    \node[etape, draw=qaaccent2] (e1) {\textbf{1. Connexion}};
+    \node[etape, right=of e1] (e2) {\textbf{2. Requ\^ete pr\'epar\'ee}};
+    \node[etape, right=of e2] (e3) {\textbf{3. Ex\'ecution}};
+    \node[etape, right=of e3] (e4) {\textbf{4. Parcours du r\'esultat}};
+    \node[etape, right=of e4] (e5) {\textbf{5. Commit ou rollback}};
+    \node[etape, right=of e5, draw=qaaccent2] (e6) {\textbf{6. Fermeture}};
+    \foreach \a/\b in {e1/e2,e2/e3,e3/e4,e4/e5,e5/e6} \draw[jarrow] (\a) -- (\b);
+    \node[jlbl, below=1mm of e1, text width=2.0cm, align=center, font=\scriptsize\sffamily] {pilote + cha\^ine de connexion};
+    \node[jlbl, below=1mm of e2, text width=2.0cm, align=center, font=\scriptsize\sffamily] {SQL avec des \texttt{?} \`a la place des valeurs};
+    \node[jlbl, below=1mm of e3, text width=2.0cm, align=center, font=\scriptsize\sffamily] {valeurs envoy\'ees \`a part};
+    \node[jlbl, below=1mm of e4, text width=2.0cm, align=center, font=\scriptsize\sffamily] {ligne par ligne (curseur)};
+    \node[jlbl, below=1mm of e5, text width=2.0cm, align=center, font=\scriptsize\sffamily] {transaction : tout ou rien};
+    \node[jlbl, below=1mm of e6, text width=2.0cm, align=center, font=\scriptsize\sffamily] {ou retour dans un \emph{pool}};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{3mm}
+  \begin{itemize}
+    \item Le \textbf{pilote} (\textit{driver}) parle le protocole r\'eseau d'un SGBD pr\'ecis (PostgreSQL, MySQL, Oracle\ldots).
+    \item L'\textbf{API d'acc\`es} du langage est la m\^eme pour tous les SGBD : on change de base en changeant de pilote
+          et de cha\^ine de connexion, pas de code.
+    \item Ces six \'etapes existent dans \textbf{tous} les langages ; seuls les noms changent.
+  \end{itemize}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}[fragile]{La m\^eme requ\^ete dans trois langages}
+  {\small Comptes dont le solde d\'epasse 100\,\texteuro{} : connexion, requ\^ete pr\'epar\'ee, ex\'ecution, parcours.}
+  \vspace{1mm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      {\scriptsize\color{qaaccent2}\textbf{Python} (DB-API, pilote psycopg)}
+\begin{lstlisting}[language=Python, basicstyle=\lstcode\tiny]
+import psycopg
+
+dsn = "host=localhost dbname=banque_db user=user password=password"
+sql = "SELECT numCompte, solde FROM Compte WHERE solde > %s"
+with psycopg.connect(dsn) as cnx:
+    with cnx.cursor() as cur:
+        cur.execute(sql, (100,))
+        for num, solde in cur:
+            print(num, solde)
+\end{lstlisting}
+      {\scriptsize\color{qaaccent2}\textbf{PHP} (PDO, pilote pdo\_pgsql)}
+\begin{lstlisting}[language=PHP, basicstyle=\lstcode\tiny]
+$dsn = 'pgsql:host=localhost;dbname=banque_db';
+$pdo = new PDO($dsn, 'user', 'password');
+$sql = 'SELECT numCompte, solde FROM Compte WHERE solde > ?';
+$st = $pdo->prepare($sql);
+$st->execute([100]);
+foreach ($st as $ligne) {
+    echo $ligne['numcompte'], ' ', $ligne['solde'], "\n";
+}
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      {\scriptsize\color{qaaccent2}\textbf{Java} (JDBC, pilote PostgreSQL)}
+\begin{lstlisting}[language=Java, basicstyle=\lstcode\tiny]
+String url = "jdbc:postgresql://localhost:5432/banque_db";
+String sql = "SELECT numCompte, solde FROM Compte WHERE solde > ?";
+try (Connection cnx =
+       DriverManager.getConnection(url, "user", "password");
+     PreparedStatement ps = cnx.prepareStatement(sql)) {
+  ps.setInt(1, 100);
+  try (ResultSet rs = ps.executeQuery()) {
+    while (rs.next())
+      System.out.println(rs.getInt("numCompte") + " "
+                         + rs.getBigDecimal("solde"));
+  }
+}
+\end{lstlisting}
+      \vspace{1mm}
+      {\scriptsize
+      \begin{itemize}
+        \item Les trois programmes affichent \textbf{le m\^eme r\'esultat}. Par exemple, avec cette table :
+      \end{itemize}
+      \vspace{1mm}
+      \begin{columns}[T]
+        \begin{column}{0.45\textwidth}
+          \centering
+          \texttt{Compte}\\[1mm]
+          \begin{tabular}{rr}
+            \toprule
+            \texttt{numCompte} & \texttt{solde}\\
+            \midrule
+            1 & 50.00\\
+            2 & 250.50\\
+            3 & 1200.00\\
+            \bottomrule
+          \end{tabular}
+        \end{column}
+        \begin{column}{0.45\textwidth}
+          \centering
+          affichage\\[1mm]
+          \colorbox{qapanelalt}{\begin{tabular}{l}\texttt{2 250.50}\\ \texttt{3 1200.00}\end{tabular}}
+        \end{column}
+      \end{columns}
+      \vspace{1mm}
+      \begin{itemize}
+        \item Partout, la valeur \texttt{100} est pass\'ee \alert{\`a part} du texte SQL.
+      \end{itemize}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Plusieurs niveaux d'abstraction}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[niv=qamuted]   (n1) at (0,0)    {\textbf{Pilote / protocole du SGBD}\hfill{\color{qamuted}libpq, pilote JDBC, pdo\_pgsql}};
+    \node[niv=qaaccent]  (n2) at (0,0.95) {\textbf{API d'acc\`es} : on \'ecrit le SQL\hfill{\color{qamuted}JDBC, PDO, DB-API, ADO.NET}};
+    \node[niv=qacodestr] (n3) at (0,1.9)  {\textbf{Constructeur de requ\^etes} : SQL \'ecrit en code\hfill{\color{qamuted}jOOQ, SQLAlchemy Core}};
+    \node[niv=qaaccent2] (n4) at (0,2.85) {\textbf{ORM} : tables $\leftrightarrow$ objets\hfill{\color{qamuted}JPA/Hibernate, Doctrine, Django}};
+    \node[niv=qacodekw]  (n5) at (0,3.8)  {\textbf{Repository g\'en\'er\'e} : m\'ethodes $\to$ requ\^etes\hfill{\color{qamuted}Spring Data}};
+    \draw[-Stealth, very thick, qaaccent2] (-4.4,0) -- node[jlbl, rotate=90, above, font=\scriptsize\sffamily] {moins de SQL \`a \'ecrire} (-4.4,3.8);
+    \draw[-Stealth, very thick, qaaccent] (4.4,3.8) -- node[jlbl, rotate=-90, above, font=\scriptsize\sffamily] {plus de contr\^ole sur le SQL} (4.4,0);
+    \node[jlbl, font=\scriptsize\sffamily, anchor=west] at (5.2,0.95) {Ch.\,1--3};
+    \node[jlbl, font=\scriptsize\sffamily, anchor=west] at (5.2,2.85) {Ch.\,4--5};
+    \node[jlbl, font=\scriptsize\sffamily, anchor=west] at (5.2,3.8) {Ch.\,6};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{1mm}
+  {\small Chaque niveau s'appuie sur celui du dessous : un ORM finit toujours par envoyer du SQL via l'API d'acc\`es.
+   Savoir ce qui se passe en dessous est indispensable pour comprendre les erreurs et les lenteurs.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Quel niveau choisir ?}
+  \begin{datacard}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}p{2.3cm}p{4.2cm}p{4.2cm}@{}}
+      \toprule
+      & \textbf{Points forts} & \textbf{Limites}\\
+      \midrule
+      \textbf{API d'acc\`es} (SQL \'ecrit \`a la main) & contr\^ole total du SQL, performances pr\'evisibles, rien de cach\'e
+        & beaucoup de code r\'ep\'etitif, conversion lignes $\leftrightarrow$ objets \`a la main\\
+      \textbf{Constructeur de requ\^etes} & SQL v\'erifi\'e par le compilateur, requ\^etes dynamiques propres
+        & encore proche du SQL, outil de plus \`a apprendre\\
+      \textbf{ORM} & on manipule des objets, moins de code, portabilit\'e entre SGBD
+        & SQL g\'en\'er\'e parfois inefficace (\og N+1 \fg{}), comportements implicites\\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
+  \vspace{2mm}
+  \begin{itemize}
+    \item En pratique, on \textbf{m\'elange} : ORM pour le courant, SQL \'ecrit \`a la main pour les requ\^etes complexes ou critiques.
+    \item Une partie de la logique peut aussi vivre \textbf{dans la base} (proc\'edures stock\'ees, triggers) : chapitre 7.
+  \end{itemize}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Dans ce cours : Java comme fil conducteur}
+  \begin{datacard}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}p{2.3cm}p{3.4cm}p{2.6cm}p{2.9cm}@{}}
+      \toprule
+      \textbf{Notion} & \textbf{Java (ce cours)} & \textbf{Python} & \textbf{PHP}\\
+      \midrule
+      API d'acc\`es & JDBC {\color{qamuted}(ch.\,1)} & DB-API (psycopg) & PDO\\
+      Transactions & \texttt{commit()}, \texttt{rollback()} {\color{qamuted}(ch.\,2)} & \texttt{cnx.commit()} & \texttt{beginTransaction()}\\
+      Pool de connexions & HikariCP {\color{qamuted}(ch.\,1)} & psycopg\_pool & connexions persistantes\\
+      ORM & JPA / Hibernate {\color{qamuted}(ch.\,4)} & SQLAlchemy, Django & Doctrine, Eloquent\\
+      Repository g\'en\'er\'e & Spring Data JPA {\color{qamuted}(ch.\,6)} & --- & d\'ep\^ots Doctrine\\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
+  \vspace{2mm}
+  \begin{itemize}
+    \item Les \textbf{concepts} (requ\^ete pr\'epar\'ee, transaction, pool, mapping objet-relationnel, index) se transposent \`a tous les langages.
+    \item On utilise Java pour les illustrer, parce que vous le connaissez d\'ej\`a et qu'il est tr\`es utilis\'e en entreprise.
+  \end{itemize}
+\end{frame}
 
 \section{Introduction à JDBC}
 
