@@ -5,18 +5,17 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>fr.iut.vannes.info</groupId>
-    <artifactId>jdbc.example</artifactId>
+    <artifactId>jdbc-exemple</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
+        <maven.compiler.release>17</maven.compiler.release>
     </properties>
 
     <dependencies>
-        <!-- Dépendance pour PostgreSQL -->
+        <!-- Pilote JDBC de PostgreSQL -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
@@ -25,8 +24,10 @@
     </dependencies>
 
     <build>
+        <!-- Nom du JAR produit : target/jdbc-exemple.jar (utilisé par le Dockerfile) -->
+        <finalName>jdbc-exemple</finalName>
         <plugins>
-            <!-- Plugin Maven Shade pour créer un JAR exécutable -->
+            <!-- Plugin Shade : crée un JAR exécutable qui contient aussi le pilote PostgreSQL -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
@@ -38,10 +39,13 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
                             <transformers>
-                                <!-- Spécifie la classe principale à exécuter -->
+                                <!-- Garde le fichier META-INF/services/java.sql.Driver du pilote -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <!-- Classe qui contient le main lancé par java -jar -->
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>fr.iut.vannes.info.Main</mainClass>
+                                    <mainClass>fr.iut.vannes.info.UserManager</mainClass>
                                 </transformer>
                             </transformers>
                         </configuration>
@@ -51,4 +55,3 @@
         </plugins>
     </build>
 </project>
-

@@ -831,6 +831,12 @@ public void updateEmail(int user_id) throws SQLException {
     \item Conteneuriser l'application Java et la relier au serveur par un r\'eseau Docker
     \item CLOB/BLOB et objets \texttt{RowSet}
   \end{itemize}
+  \vspace{3mm}
+  \begin{exampleblock}{Code des exemples}
+    Projet Maven pr\^et \`a l'emploi dans le d\'ep\^ot du cours, dossier \texttt{cours/ch1\_jdbc/code} :\\
+    \url{https://github.com/ctiber/r307}\\[1mm]
+    Son \texttt{README.md} reprend toutes les commandes de ces annexes (PostgreSQL, \texttt{psql}, Maven, Docker).
+  \end{exampleblock}
 \end{frame}
 
 \begin{frame}
@@ -972,10 +978,10 @@ Class.forName("org.postgresql.Driver").newInstance();
 	\begin{itemize}		
 		\item Construisez un JAR exécutable de votre application, en utilisant Maven :
 		\begin{itemize}
-			\item récupérez le fichier pom.xml sur Moodle (on a ajouté dedans un plugin maven, qui s'appelle \textit{shade}, et qui permet de créer un JAR exécutable)
+			\item reprenez le fichier \texttt{pom.xml} du projet d'exemple (\texttt{cours/ch1\_jdbc/code}) : il contient un plugin Maven, \textit{shade}, qui crée un JAR exécutable
 			\item éditez le fichier pom.xml pour changer le nom de la classe qui contient le main
 		\end{itemize}
-		\item Ajoutez dans votre projet le Dockerfile qui est sur Moodle
+		\item Ajoutez dans votre projet le \texttt{Dockerfile} du projet d'exemple
 		\item Ce fichier va vous permettre de construire une image Docker de votre application comme suit :\\
 		\texttt{docker build -t example\_jdbc .}\\
 		où example\_jdbc est le nom de votre image (celle-ci sera taggée \texttt{latest}, sinon utilisez \texttt{example\_jdbc:1.0.0})
@@ -993,7 +999,8 @@ Class.forName("org.postgresql.Driver").newInstance();
 		\item Au démarrage de chacun des deux containers, utilisez l'option \texttt{---network} comme suit :\\
 		\texttt{docker run ... \textcolor{qaaccent2}{---network app\_net} postgres}\\
 		\texttt{docker run \textcolor{qaaccent2}{---network app\_net} example\_jdbc}
-		\item Dans le code Java, remplacez, dans l'url de connexion, \texttt{localhost} par le nom du container Docker : \texttt{postgres-db}
+		\item Dans l'URL de connexion, remplacez \texttt{localhost} par le nom du container Docker : \texttt{postgres-db}.
+		Dans le projet d'exemple, l'URL se passe au lancement : \texttt{-e DB\_URL=jdbc:postgresql://postgres-db:5432/app\_db}
 		\item Utilisez le port 5432. Le port mapping n'est pas utile. Vous pouvez le supprimer de la commande \texttt{docker run ...} qui démarre le container postgres (l'option \texttt{-p})
 	\end{itemize}
 	
@@ -1043,7 +1050,7 @@ try(PreparedStatement statement =
 		\item Dans la diapo précédente, nous avons utilisé la méthode \texttt{setCharacterStream()} de \texttt{PreparedStatement} pour ajouter le texte lu depuis le stream dans la requête
 		\item Pour lire le texte depuis le résultat de l'exécution d'une requête, on utilise \texttt{getCharacterStream()} de \texttt{ResultSet}
 		\item Cette méthode prend en paramètre la position de la colonne ou son nom (comme les autres méthodes getXxx() de \texttt{ResultSet})
-		\item A vos claviers : tester l'exemple
+		\item A vos claviers : tester l'exemple (\texttt{ClobExemple.java} dans le projet d'exemple)
 	\end{itemize}
 \end{frame}
 
@@ -1053,7 +1060,7 @@ try(PreparedStatement statement =
 		\item Pour les fichiers binaires (données BLOB), utiliser \texttt{FileInputStream} à la place de \texttt{InputStreamReader} 
 		\item Utiliser la méthode \texttt{setBinaryStream()} à la place de \texttt{setCharacterStream()}
 		\item Utiliser la méthode \texttt{getBinaryStream()} à la place de \texttt{getCharacterStream()}
-		\item A vos claviers : tester l'exemple d'un fichier contenant la photo de l'utilisateur
+		\item A vos claviers : tester l'exemple d'un fichier contenant la photo de l'utilisateur (\texttt{BlobExemple.java})
  	\end{itemize}
 \end{frame}
 
@@ -1080,8 +1087,11 @@ try(PreparedStatement statement =
 String query = "SELECT * FROM users;";
 RowSetFactory factory = RowSetProvider.newFactory();
 CachedRowSet rowSet = factory.createCachedRowSet();
-rowSet.setUrl("jdbc:postgresql://localhost:5432/app_db?user=postgres&password=postgres");
-rowSet.execute();
+rowSet.setUrl("jdbc:postgresql://localhost:5432/app_db");
+rowSet.setUsername("postgres");
+rowSet.setPassword("postgres");
+rowSet.setCommand(query);
+rowSet.execute(); // connexion, requete, copie en memoire, deconnexion
 \end{lstlisting}
 Après l'invocation de \texttt{execute()}, on peut invoquer les méthodes \texttt{getXxx()} héritées de \texttt{ResultSet}
 \end{itemize}
