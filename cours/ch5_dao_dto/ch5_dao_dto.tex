@@ -107,7 +107,7 @@ public class UserDTO {
     \item[$\Rightarrow$] La transaction se d\'emarre et se termine dans la \textbf{couche service}, et les DAO partagent la m\^eme connexion
   \end{itemize}
 \begin{lstlisting}[language=Java]
-public void virer(int src, int dst, double montant) throws SQLException {
+public void virer(int src, int dst, BigDecimal montant) throws SQLException {
   try (Connection c = dataSource.getConnection()) {
     c.setAutoCommit(false);
     try {

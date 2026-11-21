@@ -31,6 +31,7 @@ Vous allez modifier le schéma de la base de données en ajoutant les contrainte
     \item \texttt{CHECK} sur \texttt{ageClient}, \texttt{solde}, \texttt{montant}, \texttt{salaire}.
     \item \texttt{DEFAULT} pour \texttt{estDirecteur} (valeur par défaut : \texttt{false}).
     \item \texttt{UNIQUE} pour \texttt{telAgence}.
+    \item Type \texttt{NUMERIC(12,2)} pour \texttt{solde} et \texttt{montant} : un montant doit \^etre stock\'e de fa\c{c}on exacte (\texttt{REAL} arrondit, voir le chapitre 2).
 \end{itemize}
 Ces contraintes seront ajoutées via des requêtes \texttt{ALTER TABLE}, ce qui permet de modifier le schéma sans tout recréer.
 
@@ -48,6 +49,10 @@ CREATE TABLE IF NOT EXISTS Compte_Client (
 \subsection{Étape 1 : Ajouter les contraintes avec \texttt{ALTER TABLE}}
 Modifiez le fichier \texttt{init.sql} pour ajouter les contraintes après la création des tables :
 \begin{lstlisting}[language=SQL,breaklines=true]
+-- Montants : type exact au lieu de REAL
+ALTER TABLE Compte    ALTER COLUMN solde   TYPE NUMERIC(12,2);
+ALTER TABLE Operation ALTER COLUMN montant TYPE NUMERIC(12,2);
+
 -- Exemple pour la table Client
 ALTER TABLE Client
     ALTER COLUMN nomClient SET NOT NULL,
@@ -67,6 +72,10 @@ ALTER TABLE Agent
     ALTER COLUMN estDirecteur SET DEFAULT false;
 \end{lstlisting}
 \textit{Grace à cette écriture différentielle on modifie uniquement ce qui change, ce qui est plus maintenable et moins risqué.}
+
+Côté Java, passez les montants en \texttt{java.math.BigDecimal} : attributs \texttt{solde} de \texttt{Compte} et \texttt{montant}
+de \texttt{Operation}, et dans \texttt{BanqueDAO}, \texttt{getBigDecimal}/\texttt{setBigDecimal} au lieu de \texttt{getDouble}/\texttt{setDouble}.
+Les calculs s'écrivent avec des méthodes : \texttt{solde.subtract(montant)}, \texttt{solde.compareTo(montant) >= 0}\ldots
 
 \subsection{Étape 2 : Créer un fichier \texttt{.env}}
 Pour sécuriser les informations sensibles, créez un fichier \texttt{.env} à la racine de votre projet, qu'il ne faudra \textbf{jamais versionner} :
@@ -237,20 +246,20 @@ Ajoutez à \texttt{BanqueDAO} une méthode volontairement \textbf{naïve} qui li
 (pour élargir la fenêtre de concurrence), puis écrit le nouveau solde calculé en Java :
 
 \begin{lstlisting}[language=Java]
-public void debiterNaif(Connection c, int numCompte, double montant)
+public void debiterNaif(Connection c, int numCompte, BigDecimal montant)
     throws SQLException, InterruptedException {
-  double solde;
+  BigDecimal solde;
   try (PreparedStatement ps = c.prepareStatement(
         "SELECT solde FROM Compte WHERE numCompte = ?")) {
     ps.setInt(1, numCompte);
     ResultSet rs = ps.executeQuery();
     rs.next();
-    solde = rs.getDouble("solde");
+    solde = rs.getBigDecimal("solde");
   }
   Thread.sleep(200);   // simule un traitement metier
   try (PreparedStatement ps = c.prepareStatement(
         "UPDATE Compte SET solde = ? WHERE numCompte = ?")) {
-    ps.setDouble(1, solde - montant);
+    ps.setBigDecimal(1, solde.subtract(montant));
     ps.setInt(2, numCompte);
     ps.executeUpdate();
   }
@@ -261,7 +270,7 @@ Puis lancez deux guichets en parallèle, chacun avec \textbf{sa propre connexion
 
 \begin{lstlisting}[language=Java]
 ExecutorService pool = Executors.newFixedThreadPool(2);
-for (double montant : new double[] {100, 50}) {
+for (BigDecimal montant : List.of(new BigDecimal("100"), new BigDecimal("50"))) {
   pool.submit(() -> {
     try (Connection c = BanqueDAO.getConnection()) {
       c.setAutoCommit(false);
@@ -280,7 +289,7 @@ pool.awaitTermination(10, TimeUnit.SECONDS);
 \begin{exobox}{Corriger la mise à jour perdue}
 \begin{enumerate}[label=\alph*)]
   \item Exécutez le programme plusieurs fois (en remettant le solde à 1000). Constatez la mise à jour perdue.
-  \item Écrivez \texttt{debiter(Connection c, int numCompte, double montant)} avec une \textbf{seule} requête
+  \item Écrivez \texttt{debiter(Connection c, int numCompte, BigDecimal montant)} avec une \textbf{seule} requête
         \texttt{UPDATE Compte SET solde = solde - ? WHERE numCompte = ? AND solde >= ?}.
         Si aucune ligne n'est modifiée, levez une exception métier \texttt{SoldeInsuffisantException}.
         Vérifiez que le solde final est correct.

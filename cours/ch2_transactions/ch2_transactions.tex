@@ -506,8 +506,35 @@ UPDATE Compte SET solde = ?, version = version + 1
   \end{center}
   \begin{itemize}
     \item PostgreSQL d\'etecte le cycle (au bout d'une seconde) et \textbf{annule l'une des deux} transactions (erreur \texttt{40P01})
-    \item Pr\'evention : toujours verrouiller dans le \textbf{m\^eme ordre} (ex. le compte de plus petit num\'ero d'abord, quel que soit le sens du virement), transactions courtes
+    \item Pr\'evention : toujours verrouiller dans le \textbf{m\^eme ordre} (diapo suivante), transactions courtes
     \item L'application traite \texttt{40P01} comme \texttt{40001} : on \textbf{rejoue} la transaction
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{\'Eviter l'interblocage : toujours le m\^eme ordre}
+  \noindent{\small R\`egle : quel que soit le sens du virement, on modifie \textbf{d'abord le compte de plus petit num\'ero}.}
+  \begin{center}
+  \begin{tikzpicture}[yscale=0.78]
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : virement 1 $\to$ 2};
+    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : virement 2 $\to$ 1};
+    \node[tx]  at (0,-0.7) {UPDATE compte 1 (d\'ebit)};
+    \node[txb, dashed] at (7,-1.3) {UPDATE compte 1 (cr\'edit)};
+    \node[font=\scriptsize, text=qaaccent2] at (7,-1.95) {attend le verrou de T1};
+    \node[tx]  at (0,-1.9) {UPDATE compte 2 (cr\'edit)};
+    \node[tx]  at (0,-2.6) {COMMIT};
+    \node[txb] at (7,-2.6) {verrou obtenu};
+    \node[txb] at (7,-3.3) {UPDATE compte 2 (d\'ebit)};
+    \node[txb] at (7,-4.0) {COMMIT};
+    \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.2);
+  \end{tikzpicture}
+  \end{center}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+int premier = Math.min(source, dest), second = Math.max(source, dest);
+majSolde(c, premier, ...);   majSolde(c, second, ...);   // toujours le plus petit numero d'abord
+\end{lstlisting}
+  \begin{itemize}\small
+    \item Les deux transactions commencent par le compte 1 : T2 \textbf{attend}, mais il n'y a plus de \textbf{cycle}
+    \item L'ordre d\'ebit/cr\'edit dans un virement est sans importance : la transaction est atomique
   \end{itemize}
 \end{frame}
 

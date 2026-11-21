@@ -178,15 +178,16 @@ ERROR:  functions in index expression must be marked IMMUTABLE
 // Fonction qui renvoie une table : une requete comme une autre
 PreparedStatement ps = c.prepareStatement("SELECT * FROM releve_compte(?)");
 
-// Procedure : CALL, en convertissant les types si besoin
-PreparedStatement ps = c.prepareStatement("CALL virement(?, ?, CAST(? AS REAL))");
+// Procedure : CALL ; le montant est un BigDecimal (NUMERIC en SQL)
+PreparedStatement ps = c.prepareStatement("CALL virement(?, ?, ?)");
+ps.setBigDecimal(3, montant);
 \end{lstlisting}
   \begin{itemize}
-    \item PostgreSQL choisit la proc\'edure d'apr\`es les \textbf{types} des arguments ; \texttt{setDouble} envoie un
-      \texttt{double precision} : sans \texttt{CAST}, \texttt{procedure virement(integer, integer, double precision) does not exist}
+    \item PostgreSQL choisit la proc\'edure d'apr\`es les \textbf{types} des arguments : avec \texttt{setDouble}, le pilote envoie un
+      \texttt{double precision} au lieu d'un \texttt{numeric}, et l'appel \'echoue (\texttt{procedure virement(integer, integer, double precision) does not exist})
     \item Avec Spring Data : \texttt{@Query(value = "CALL \ldots", nativeQuery = true)} (chapitre 6)
     \item \texttt{@Procedure} (Spring Data) passe les param\`etres \textbf{par nom} : ils doivent porter le m\^eme nom
-      en Java et en SQL, sinon l'appel \'echoue (test\'e)
+      en Java et en SQL, sinon l'appel \'echoue
   \end{itemize}
 \end{frame}
 

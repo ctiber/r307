@@ -1,5 +1,6 @@
 package com.votreprojet.model;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -10,8 +11,8 @@ public class Compte {
     @Column(name = "numCompte")
     private int numCompte;
 
-    @Column(name = "solde")
-    private double solde;
+    @Column(name = "solde", precision = 12, scale = 2)   // NUMERIC(12,2)
+    private BigDecimal solde;
 
     @Column(name = "typeCompte", nullable = false)
     private String typeCompte;
