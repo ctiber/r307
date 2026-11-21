@@ -274,15 +274,10 @@ NOTICE:  etat=23505 contrainte=compte_pkey msg=duplicate key value violates uniq
   }
 }
 \end{lstlisting}
-  \begin{datacard}
-    \scriptsize
-    \begin{tabular}{@{}llll@{}}
-      \toprule
-      \texttt{23505} unicit\'e & \texttt{23503} cl\'e \'etrang\`ere & \texttt{23514} \texttt{CHECK} & \texttt{23502} \texttt{NOT NULL} \\
-      \texttt{40001} s\'erialisation (ch.\,2) & \texttt{40P01} interblocage (ch.\,2) & \texttt{P0001} \texttt{RAISE} par d\'efaut & \texttt{P0002}\ldots{} vos codes \\
-      \bottomrule
-    \end{tabular}
-  \end{datacard}
+  \begin{itemize}\small
+    \item M\^eme traitement qu'au chapitre 2 (familles \texttt{23}, \texttt{40}, \texttt{08}, \texttt{42}), avec en plus \textbf{vos propres codes} :
+          \texttt{P0001} pour un \texttt{RAISE} sans code, \texttt{P0002}\ldots{} pour ceux que vous choisissez
+  \end{itemize}
   {\small Test\'e : \texttt{getDetail()} renvoie le \texttt{DETAIL} du \texttt{RAISE} (\og solde = 10 \fg), \texttt{getConstraint()} le nom de la contrainte viol\'ee (\og chk\_solde \fg).}
 \end{frame}
 

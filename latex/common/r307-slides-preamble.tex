@@ -67,8 +67,11 @@
 \setbeamercolor{author}{fg=qatext}
 \setbeamercolor{institute}{fg=qamuted}
 \setbeamercolor{date}{fg=qamuted}
-\setbeamercolor{section in toc}{fg=qatext}
+\setbeamercolor{section in toc}{fg=qaaccent}
 \setbeamercolor{subsection in toc}{fg=qamuted}
+% Sommaire de debut de section : section en cours en violet et gras, les autres en gris
+\setbeamercolor{section in toc shaded}{fg=qamuted}
+\setbeamercolor{subsection in toc shaded}{fg=qamuted}
 
 \setbeamertemplate{blocks}[rounded][shadow=false]
 \setbeamertemplate{itemize item}{\raisebox{0.15em}{\scriptsize\textcolor{qaaccent}{\ensuremath{\blacktriangleright}}}}
@@ -182,7 +185,7 @@
 }
 
 % ---- Diapo de fin « Questions ? » (même modèle que R5.A.08) ----
-\newcommand{\rcontact}{Chouki.Tibermacine@univ-ubs.fr}
+\newcommand{\rcontact}{selena.lamari@univ-ubs.fr \quad$\cdot$\quad chouki.tibermacine@univ-ubs.fr}
 \newcommand{\rquestionslide}{%
 \begin{frame}{Questions ?}
   \begin{center}

@@ -20,35 +20,32 @@
 \rtitleslide{2}{Transactions et concurrence d'acc\`es}
 
 % ================================================================
-\section{Transactions : rappels}
+\section{Transactions}
 
 \begin{frame}{Qu'est-ce qu'une transaction ?}
-  \begin{block}{D\'efinition}
-    Une \textbf{transaction} est une suite d'op\'erations sur la base qui forme une \textbf{unit\'e logique de travail} :
-    soit tout est appliqu\'e (\texttt{COMMIT}), soit rien (\texttt{ROLLBACK}).
-  \end{block}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \begin{exampleblock}{Propri\'et\'es ACID}
-        \begin{itemize}
-          \item \textbf{A}tomicit\'e : tout ou rien
-          \item \textbf{C}oh\'erence : les contraintes restent vraies
-          \item \textbf{I}solation : les transactions concurrentes ne se g\^enent pas (\alert{\`a quel point ?})
-          \item \textbf{D}urabilit\'e : un \texttt{COMMIT} survit \`a une panne
-        \end{itemize}
-      \end{exampleblock}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{exampleblock}{Exemple : commande en ligne}
-        \begin{enumerate}
-          \item retirer les articles du stock
-          \item cr\'eer la commande
-          \item journaliser l'op\'eration
-        \end{enumerate}
-        Une panne entre 1 et 2 ne doit pas faire \og dispara\^itre \fg{} des articles du stock.
-      \end{exampleblock}
-    \end{column}
-  \end{columns}
+  Une \textbf{transaction} est une \textbf{unit\'e logique de travail} : tout ou rien (\texttt{COMMIT} ou \texttt{ROLLBACK}).\par
+  \vspace{1.5mm}
+  {\centering
+    {\Large\bfseries\color{qaaccent} Les propri\'et\'es ACID}\\[0.5mm]
+    {\scriptsize\color{qamuted} Exemple : un virement de 100\,\texteuro{} \textbf{d\'ebite le compte A} puis \textbf{cr\'edite le compte B}.}\par}
+  \begin{datacard}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.0}
+    \begin{tabular}{@{}p{1.5cm}p{5.1cm}p{5.8cm}@{}}
+      \toprule
+      \textbf{Propri\'et\'e} & \textbf{Exemple} & \textbf{Comment le SGBD fait ?}\\
+      \midrule
+      \textbf{A}tomicit\'e & Panne entre le d\'ebit de A et le cr\'edit de B : A n'a pas \'et\'e d\'ebit\'e
+        & Garde de quoi d\'efaire chaque modification, et l'annule si la transaction \'echoue\\
+      \textbf{C}oh\'erence & Avec \texttt{CHECK (solde >= 0)}, virer 100\,\texteuro{} d'un compte \`a 80\,\texteuro{} \'echoue : tout est annul\'e
+        & V\'erifie les contraintes \textbf{d\'eclar\'ees} \`a chaque requ\^ete ; les autres r\`egles sont \`a la charge de l'application\\
+      \textbf{I}solation & Compte \`a 100\,\texteuro{} ; deux guichets retirent 20 et 30\,\texteuro{} en m\^eme temps : il doit rester~50\,\texteuro{}
+        & Contr\^ole les acc\`es concurrents ; le degr\'e d\'epend du \textbf{niveau d'isolation} $\to$ section 2\\
+      \textbf{D}urabilit\'e & Coupure de courant juste apr\`es le \texttt{COMMIT} : au red\'emarrage, le virement est l\`a
+        & \'Ecrit les changements dans un \textbf{journal} sur disque avant de confirmer le \texttt{COMMIT} ; rejou\'e au red\'emarrage\newline{\color{qamuted}\mbox{WAL (PostgreSQL)}, \mbox{\textit{redo log} (Oracle, MySQL)}, \mbox{\textit{transaction log} (SQL Server)}}\\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
 \end{frame}
 
 \begin{frame}[fragile]{Transactions en JDBC : le sch\'ema \`a retenir}
@@ -56,8 +53,8 @@
 try (Connection c = dataSource.getConnection()) {
   c.setAutoCommit(false);              // par defaut : autocommit apres CHAQUE requete
   try {
-    retirerStock(c, produit, quantite);
-    creerCommande(c, client, produit, quantite);
+    debiter(c, compteA, montant);
+    crediter(c, compteB, montant);
     c.commit();                        // tout est valide
   } catch (SQLException e) {
     c.rollback();                      // rien n'est applique
@@ -67,7 +64,29 @@ try (Connection c = dataSource.getConnection()) {
 \end{lstlisting}
   \begin{itemize}
     \item Toutes les requ\^etes d'une transaction utilisent la \alert{m\^eme} \texttt{Connection}
-    \item Points de reprise partiels possibles : \texttt{Savepoint sp = c.setSavepoint(); \ldots{} c.rollback(sp);}
+    \item Annuler une partie seulement de la transaction : points de sauvegarde (diapo suivante)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Annuler une partie seulement : les points de sauvegarde}
+  Un \textbf{point de sauvegarde} (\texttt{Savepoint}) marque un endroit dans la transaction.
+  \texttt{rollback(sp)} annule \textbf{seulement} ce qui a \'et\'e fait apr\`es la marque ; la transaction continue.
+\begin{lstlisting}[language=Java]
+c.setAutoCommit(false);
+debiter(c, compteA, montant);
+crediter(c, compteB, montant);
+Savepoint sp = c.setSavepoint();     // marque
+try {
+  journaliser(c, compteA, compteB, montant);   // etape facultative
+} catch (SQLException e) {
+  c.rollback(sp);                    // annule seulement la journalisation
+}
+c.commit();                          // debit et credit sont valides
+\end{lstlisting}
+  \begin{itemize}
+    \item Utile pour une \textbf{\'etape facultative}, dont l'\'echec ne doit pas annuler le reste
+    \item Sans point de sauvegarde, l'\'echec de \texttt{journaliser()} ferait \textbf{tout} perdre avec PostgreSQL :
+          apr\`es une erreur, toute la transaction est bloqu\'ee. Oracle et MySQL n'annulent que la requ\^ete en erreur (le point de sauvegarde y sert \`a annuler plusieurs requ\^etes)
   \end{itemize}
 \end{frame}
 
@@ -98,8 +117,26 @@ c.close();            // rendue au pool
   \end{itemize}
 \end{frame}
 
+\begin{frame}[fragile]{Le C d'ACID : les contraintes d\'eclaratives}
+  Pour que la base reste \textbf{coh\'erente}, on \textbf{d\'eclare} les r\`egles dans le sch\'ema :
+  le SGBD les v\'erifie \`a chaque requ\^ete, quel que soit le programme qui \'ecrit.
+\begin{lstlisting}[language=SQL,basicstyle=\lstcode\scriptsize]
+ALTER TABLE Client ALTER COLUMN nomClient SET NOT NULL;
+ALTER TABLE Compte ADD CONSTRAINT chk_solde CHECK (solde >= 0);
+ALTER TABLE Agence ADD CONSTRAINT uq_tel UNIQUE (telAgence);
+ALTER TABLE Agent  ALTER COLUMN estDirecteur SET DEFAULT false;
+\end{lstlisting}
+  \begin{itemize}
+    \item \texttt{NOT NULL}, \texttt{CHECK}, \texttt{UNIQUE}, cl\'es primaires et \'etrang\`eres : la \textbf{base refuse} toute ligne qui les viole,
+          et \textbf{toute} la transaction est annul\'ee (ex. un virement qui rendrait un solde n\'egatif)
+    \item \texttt{DEFAULT} n'interdit rien : il fournit la valeur utilis\'ee quand la colonne est omise \`a l'\texttt{INSERT}
+    \item \texttt{ALTER TABLE} modifie le sch\'ema sans le recr\'eer ; ajouter une contrainte \'echoue si des lignes existantes la violent d\'ej\`a
+    \item Relation plusieurs-\`a-plusieurs : \textbf{table d'association} \`a cl\'e primaire composite (ex. \texttt{Compte\_Client(numCompte, numClient)})
+  \end{itemize}
+\end{frame}
+
 % ================================================================
-\section{Concurrence d'acc\`es}
+\section{Concurrence et isolation}
 
 \begin{frame}{Pourquoi la concurrence est in\'evitable}
   \begin{itemize}
@@ -109,33 +146,33 @@ c.close();            // rendue au pool
   \end{itemize}
   \vspace{2mm}
   \begin{alertblock}{Question}
-    Deux clients commandent le m\^eme article (stock : 10) au m\^eme instant : $-2$ et $-3$.
-    Quel est le stock final ? \only<2>{\alert{Pas forc\'ement 5\ldots}}
+    Un compte a un solde de \textbf{100\,\texteuro}. Au m\^eme instant, un guichet retire \textbf{20\,\texteuro} et un autre \textbf{30\,\texteuro}.
+    Quel est le solde final ? \only<2>{\alert{Pas forc\'ement 50\,\texteuro\ldots}}
   \end{alertblock}
 \end{frame}
 
 \begin{frame}{L'anomalie la plus courante : la mise \`a jour perdue}
   \begin{center}
   \begin{tikzpicture}[node distance=0.25cm]
-    \node[font=\small\bfseries, text=qaaccent] (h1) at (0,0) {Transaction T1 (client 1)};
-    \node[font=\small\bfseries, text=qaaccent2] (h2) at (7,0) {Transaction T2 (client 2)};
-    \node[db] (hb) at (3.5,0) {stock en base};
-    \node[tx]  (a1) at (0,-0.8) {SELECT stock $\to$ 10};
-    \node[db]  (b1) at (3.5,-0.8) {10};
-    \node[txb] (c1) at (7,-1.5) {SELECT stock $\to$ 10};
-    \node[db]  (b2) at (3.5,-1.5) {10};
-    \node[txb] (c2) at (7,-2.2) {UPDATE stock = 10-3};
+    \node[font=\small\bfseries, text=qaaccent] (h1) at (0,0) {T1 (guichet 1) : retrait de 20};
+    \node[font=\small\bfseries, text=qaaccent2] (h2) at (7,0) {T2 (guichet 2) : retrait de 30};
+    \node[db] (hb) at (3.5,0) {solde en base};
+    \node[tx]  (a1) at (0,-0.8) {SELECT solde $\to$ 100};
+    \node[db]  (b1) at (3.5,-0.8) {100};
+    \node[txb] (c1) at (7,-1.5) {SELECT solde $\to$ 100};
+    \node[db]  (b2) at (3.5,-1.5) {100};
+    \node[txb] (c2) at (7,-2.2) {UPDATE solde = 100-30};
     \node[txb] (c3) at (7,-2.9) {COMMIT};
-    \node[db]  (b3) at (3.5,-2.9) {7};
-    \node[tx]  (a2) at (0,-3.6) {UPDATE stock = 10-2};
+    \node[db]  (b3) at (3.5,-2.9) {70};
+    \node[tx]  (a2) at (0,-3.6) {UPDATE solde = 100-20};
     \node[tx]  (a3) at (0,-4.3) {COMMIT};
-    \node[db, draw=qaaccent2, text=qaaccent2]  (b4) at (3.5,-4.3) {\textbf{8} (au lieu de 5)};
+    \node[db, draw=qaaccent2, text=qaaccent2]  (b4) at (3.5,-4.3) {\textbf{80} (au lieu de 50)};
     \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.6);
   \end{tikzpicture}
   \end{center}
   \begin{itemize}
-    \item Chaque transaction calcule le nouveau stock \textbf{dans le code Java} \`a partir d'une valeur lue trop t\^ot
-    \item C'est le niveau d'isolation \textbf{par d\'efaut} de PostgreSQL (\texttt{READ COMMITTED}) : \alert{test\'e, r\'esultat 8}
+    \item Chaque transaction calcule le nouveau solde \textbf{dans le code Java} \`a partir d'une valeur lue trop t\^ot
+    \item Cela se produit au niveau d'isolation \textbf{par d\'efaut} de PostgreSQL (\texttt{READ COMMITTED})
   \end{itemize}
 \end{frame}
 
@@ -160,29 +197,26 @@ c.close();            // rendue au pool
 \begin{frame}{Exemple : une lecture incoh\'erente (\textit{read skew})}
   \begin{center}
   \begin{tikzpicture}
-    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : transfert de 30 (A $\to$ B)};
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : virement de 40 (A $\to$ B)};
     \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : affiche A + B};
-    \node[db] at (3.5,0) {total en base : 100};
-    \node[tx]  at (0,-0.8) {UPDATE A = A - 30};
-    \node[db]  at (3.5,-0.8) {A = 60, B = 40};
-    \node[txb] at (7,-1.5) {SELECT A $\to$ 60};
-    \node[tx]  at (0,-2.2) {UPDATE B = B + 30};
+    \node[db] at (3.5,0) {A = 50, B = 50};
+    \node[tx]  at (0,-0.8) {UPDATE A = A - 40};
+    \node[db]  at (3.5,-0.8) {A = 10 (non valid\'e)};
+    \node[txb] at (7,-1.5) {SELECT A $\to$ 50};
+    \node[tx]  at (0,-2.2) {UPDATE B = B + 40};
     \node[tx]  at (0,-2.9) {COMMIT};
-    \node[db]  at (3.5,-2.9) {A = 30, B = 70};
-    \node[txb] at (7,-3.6) {SELECT B $\to$ 70};
-    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-4.3) {\textbf{130} (au lieu de 100)};
-    \node[font=\scriptsize, text=qaaccent2, anchor=west] at (5.2,-4.3) {$\leftarrow$ 60 + 70};
+    \node[db]  at (3.5,-2.9) {A = 10, B = 90};
+    \node[txb] at (7,-3.6) {SELECT B $\to$ 90};
+    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-4.3) {\textbf{140} (au lieu de 100)};
+    \node[font=\scriptsize, text=qaaccent2, anchor=west] at (5.2,-4.3) {$\leftarrow$ 50 + 90};
     \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.6);
   \end{tikzpicture}
   \end{center}
   \begin{itemize}
-    \item A et B : deux entrep\^ots. PostgreSQL ne lit \textbf{jamais} une valeur non valid\'ee, mais deux \texttt{SELECT} s\'epar\'es peuvent voir \textbf{deux \'etats} de la base
-    \item Rem\`ede : \textbf{une seule requ\^ete} (\texttt{SELECT SUM(stock) \ldots{}}) ou \texttt{REPEATABLE READ}
+    \item A et B : deux comptes du m\^eme client. PostgreSQL ne lit \textbf{jamais} une valeur non valid\'ee, mais deux \texttt{SELECT} s\'epar\'es peuvent voir \textbf{deux \'etats} de la base
+    \item Rem\`ede : \textbf{une seule requ\^ete} (\texttt{SELECT SUM(solde) \ldots{}}) ou \texttt{REPEATABLE READ}
   \end{itemize}
 \end{frame}
-
-% ================================================================
-\section{Niveaux d'isolation}
 
 \begin{frame}{Les quatre niveaux d'isolation}
   \begin{datacard}
@@ -205,8 +239,37 @@ c.close();            // rendue au pool
   Source : documentation PostgreSQL, \S13.2.}
   \begin{itemize}
     \item Plus le niveau est \'elev\'e, plus il y a de transactions \textbf{refus\'ees} ou \textbf{bloqu\'ees} : on paie l'isolation en d\'ebit
-    \item PostgreSQL utilise le \textbf{MVCC} : chaque transaction lit une \og photo \fg{} (snapshot) de la base ; les lecteurs ne bloquent jamais les \'ecrivains
+    \item Dans PostgreSQL, chaque transaction lit une \og photo \fg{} (snapshot) de la base : les lecteurs ne bloquent jamais les \'ecrivains
   \end{itemize}
+\end{frame}
+
+\begin{frame}{Que garantit chaque niveau ?}
+  \begin{datacard}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{@{}p{2.3cm}p{6.3cm}p{3.8cm}@{}}
+      \toprule
+      \textbf{Niveau} & \textbf{Ce que voit la transaction} & \textbf{Exemple}\\
+      \midrule
+      \texttt{READ COMMITTED}\newline{\color{qamuted}d\'efaut} & une nouvelle photo des donn\'ees valid\'ees \textbf{\`a chaque requ\^ete}
+        & lecture incoh\'erente : deux \texttt{SELECT} voient deux \'etats (140\,\texteuro)\\
+      \texttt{REPEATABLE READ} & \textbf{une seule photo} pour toute la transaction : relire une ligne redonne la m\^eme valeur (d'o\`u le nom) ; modifier une ligne chang\'ee depuis est refus\'e
+        & les deux guichets : T1 est refus\'ee (\texttt{40001}), puis rejou\'ee $\to$ 50\,\texteuro\\
+      \texttt{SERIALIZABLE} & la m\^eme photo ; en plus, le SGBD \textbf{surveille ce qu'elle a lu} : si une autre transaction l'a modifi\'e entre-temps, l'une des deux peut \^etre refus\'ee
+        & voir ci-dessous\\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
+  \vspace{1mm}
+  \begin{exampleblock}{Ce que seul \texttt{SERIALIZABLE} emp\^eche (\textit{write skew})}
+    \small
+    R\`egle de la banque : pour un client, $A + B \geq 0$. Au d\'epart, $A = B = 50$.
+    T1 retire 80 de A, T2 retire 80 de B ; chacune v\'erifie $A + B = 100$ sur \textbf{sa} photo, puis \'ecrit.
+    \begin{itemize}
+      \item \texttt{REPEATABLE READ} : elles modifient des lignes diff\'erentes, les deux passent $\to$ $A + B = -60$
+      \item \texttt{SERIALIZABLE} : PostgreSQL d\'etecte le conflit et refuse T2 (\texttt{40001}) $\to$ $A + B = 20$
+    \end{itemize}
+  \end{exampleblock}
 \end{frame}
 
 \begin{frame}[fragile]{Choisir le niveau d'isolation}
@@ -214,11 +277,12 @@ c.close();            // rendue au pool
     \begin{column}{0.48\textwidth}
       \textbf{En SQL}
 \begin{lstlisting}[language=SQL]
+-- T1 (guichet 1) : retrait de 20
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT stock FROM Produit
- WHERE numProduit = 1;
-UPDATE Produit SET stock = 8
- WHERE numProduit = 1;
+SELECT solde FROM Compte
+ WHERE numCompte = 1;        -- 100
+UPDATE Compte SET solde = 80 -- 100 - 20
+ WHERE numCompte = 1;
 COMMIT;
 \end{lstlisting}
     \end{column}
@@ -234,78 +298,122 @@ c.commit();
     \end{column}
   \end{columns}
   \vspace{2mm}
-  \begin{block}{Ce qu'on a observ\'e sur PostgreSQL (sc\'enario des deux clients)}
+  \begin{block}{Rappel, les deux guichets : solde 100, T1 retire 20, T2 retire 30 pendant ce temps}
     \begin{itemize}
-      \item \texttt{READ COMMITTED} : stock final 8 (au lieu de 5) \hfill \alert{mise \`a jour perdue}
-      \item \texttt{REPEATABLE READ} : T1 re\c{c}oit \texttt{ERROR: could not serialize access due to concurrent update} \hfill SQLState \texttt{40001}
+      \item \texttt{READ COMMITTED} : T1 \'ecrit 80 et \textbf{\'ecrase} le retrait de T2 \hfill \alert{mise \`a jour perdue}
+      \item \texttt{REPEATABLE READ} : la ligne a chang\'e depuis la lecture de T1, PostgreSQL \textbf{refuse} son \texttt{UPDATE} (erreur \texttt{40001})
     \end{itemize}
-    $\Rightarrow$ \`a un niveau \'elev\'e, l'application doit \textbf{rejouer} la transaction refus\'ee
+    $\Rightarrow$ l'application \textbf{rejoue} T1 : elle relit 70 (100 $-$ 30) et \'ecrit 70 $-$ 20 = 50, le bon r\'esultat
   \end{block}
 \end{frame}
 
 % ================================================================
-\section{\'Eviter les mises \`a jour perdues}
+\section{\'Eviter les conflits}
+
+\begin{frame}{\'Eviter la mise \`a jour perdue : trois approches}
+  Le probl\`eme des deux guichets vient d'une \textbf{fen\^etre} entre la lecture du solde et son \'ecriture :
+  une autre transaction peut \'ecrire entre les deux.
+  \begin{center}
+  \begin{tikzpicture}
+    \node[tx] (l) at (0,0) {SELECT solde $\to$ 100};
+    \node[tx] (e) at (8,0) {UPDATE solde = 100 $-$ 20};
+    \draw[-Latex, thick, qamuted] (l) -- node[above, font=\scriptsize, text=qaaccent2] {fen\^etre : T2 peut \'ecrire ici}
+      node[below, font=\scriptsize, text=qamuted] {calcul en Java} (e);
+  \end{tikzpicture}
+  \end{center}
+  \begin{datacard}
+    \small
+    \renewcommand{\arraystretch}{1.05}
+    \begin{tabular}{@{}p{3.4cm}p{9.0cm}@{}}
+      \toprule
+      \textbf{Approche} & \textbf{Id\'ee}\\
+      \midrule
+      1. Calcul en SQL & \textbf{supprimer} la fen\^etre : une seule requ\^ete lit et \'ecrit (\texttt{solde = solde - ?})\\
+      2. Verrou pessimiste & \textbf{fermer} la fen\^etre aux autres : on verrouille la ligne d\`es la lecture\\
+      3. Verrou optimiste & \textbf{surveiller} la fen\^etre : \`a l'\'ecriture, on v\'erifie que personne n'a modifi\'e la ligne\\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
+  \vspace{1mm}
+  {\small Ensuite : choisir une approche, puis g\'erer l'interblocage et le rejeu des transactions refus\'ees.}
+\end{frame}
 
 \begin{frame}[fragile]{Solution 1 : laisser la base faire le calcul}
 \begin{lstlisting}[language=Java]
 // NON : lecture, calcul en Java, puis ecriture (2 requetes, fenetre de concurrence)
-int stock = lireStock(c, num);
-majStock(c, num, stock - quantite);
+BigDecimal solde = lireSolde(c, num);
+majSolde(c, num, solde.subtract(montant));
 
 // OUI : une seule requete, atomique pour la ligne concernee
 PreparedStatement ps = c.prepareStatement(
-  "UPDATE Produit SET stock = stock - ? WHERE numProduit = ? AND stock >= ?");
-ps.setInt(1, quantite); ps.setInt(2, num); ps.setInt(3, quantite);
-if (ps.executeUpdate() == 0) throw new StockInsuffisantException(num);
+  "UPDATE Compte SET solde = solde - ? WHERE numCompte = ? AND solde >= ?");
+ps.setBigDecimal(1, montant); ps.setInt(2, num); ps.setBigDecimal(3, montant);
+if (ps.executeUpdate() == 0) throw new SoldeInsuffisantException(num);
 \end{lstlisting}
   \begin{itemize}
-    \item La 2\textsuperscript{e} transaction attend le verrou de ligne, puis relit la valeur \`a jour : r\'esultat 5
-    \item La condition \texttt{stock >= ?} v\'erifie la r\`egle m\'etier \textbf{dans la m\^eme requ\^ete}
+    \item La 2\textsuperscript{e} transaction attend le verrou de ligne, puis relit la valeur \`a jour : r\'esultat 50
+    \item La condition \texttt{solde >= ?} v\'erifie la r\`egle m\'etier \textbf{dans la m\^eme requ\^ete}
     \item \`A privil\'egier d\`es que le calcul s'exprime en SQL
   \end{itemize}
 \end{frame}
 
-\begin{frame}{Les verrous : partag\'e (S) et exclusif (X)}
+\begin{frame}{Les verrous de ligne : partag\'e (S) et exclusif (X)}
+  Un \textbf{verrou} est une r\'eservation qu'une transaction pose sur une ligne, pour la prot\'eger des autres transactions.
+  \vspace{1mm}
   \begin{columns}[T]
-    \begin{column}{0.40\textwidth}
-      \begin{exampleblock}{Compatibilit\'e}
-        \centering\small
-        \begin{tabular}{@{}l|c|c@{}}
-          & \textbf{d\'ej\`a S} & \textbf{d\'ej\`a X} \\ \hline
-          \textbf{veut S} & \alert{ok} & attend \\
-          \textbf{veut X} & attend & attend
-        \end{tabular}
-      \end{exampleblock}
-    \end{column}
-    \begin{column}{0.56\textwidth}
-      \begin{exampleblock}{Dans PostgreSQL (par ligne)}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Verrou partag\'e (S, \textit{shared})}
         \small
-        \texttt{SELECT} simple : aucun verrou\\[0.4ex]
-        \texttt{FOR SHARE} : verrou S\\[0.4ex]
-        \texttt{UPDATE}, \texttt{DELETE}, \texttt{FOR UPDATE} : verrou X
-      \end{exampleblock}
+        \og Je lis cette ligne, elle ne doit pas changer avant la fin de ma transaction. \fg{}
+        Plusieurs transactions peuvent le poser \textbf{en m\^eme temps}.\\[0.5ex]
+        {\color{qamuted}PostgreSQL :} \texttt{SELECT \ldots{} FOR SHARE}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Verrou exclusif (X)}
+        \small
+        \og Je modifie cette ligne. \fg{}
+        Une \textbf{seule} transaction \`a la fois.\\[0.5ex]
+        {\color{qamuted}PostgreSQL :} pos\'e automatiquement par \texttt{UPDATE} et \texttt{DELETE},
+        ou d\`es la lecture avec \texttt{SELECT \ldots{} FOR UPDATE} (solution 2)
+      \end{block}
     \end{column}
   \end{columns}
-  \vspace{2mm}
+  \vspace{1mm}
+  {\small Un \texttt{SELECT} simple ne pose \textbf{aucun} verrou : il lit la photo de la base, il n'attend jamais et ne bloque personne.}
+\end{frame}
+
+\begin{frame}{Quand deux transactions veulent la m\^eme ligne}
+  \begin{center}
+  \begin{datacard}
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{@{}l|c|c@{}}
+      & \textbf{T2 demande un verrou S} & \textbf{T2 demande un verrou X}\\ \hline
+      \textbf{T1 tient un verrou S} & \alert{accord\'e} : les deux lisent & T2 \textbf{attend} \\
+      \textbf{T1 tient un verrou X} & T2 \textbf{attend} & T2 \textbf{attend}
+    \end{tabular}
+  \end{datacard}
+  \end{center}
   \begin{itemize}
-    \item Les lecteurs simples ne bloquent jamais les \'ecrivains (MVCC)
-    \item Verrouillage \`a deux phases \textbf{strict} : les verrous sont gard\'es jusqu'au \texttt{COMMIT} ou \texttt{ROLLBACK}
-    \item D'o\`u : transactions \textbf{courtes}, et toujours le \textbf{m\^eme ordre} de verrouillage
+    \item Seuls deux verrous partag\'es sont compatibles : d\`es qu'une transaction \'ecrit, les autres attendent
+    \item T1 garde ses verrous \textbf{jusqu'\`a son \texttt{COMMIT} ou \texttt{ROLLBACK}} : T2 attend donc toute la fin de T1
+    \item D'o\`u deux r\`egles : des transactions \textbf{courtes}, et toujours le \textbf{m\^eme ordre} de verrouillage (sinon : interblocage, plus loin)
   \end{itemize}
   \vfill
-  \source{Source : documentation PostgreSQL, \S13.3 \og Explicit Locking \fg{} (verrous de ligne, interblocages).}
+  \source{Source : documentation PostgreSQL, \S13.3 \og Explicit Locking \fg{}. PostgreSQL a en r\'ealit\'e quatre modes de verrou de ligne ; S et X suffisent pour raisonner.}
 \end{frame}
 
 \begin{frame}[fragile]{Solution 2 : verrou pessimiste (\texttt{SELECT \ldots{} FOR UPDATE})}
 \begin{lstlisting}[language=Java]
 c.setAutoCommit(false);
 PreparedStatement sel = c.prepareStatement(
-  "SELECT stock FROM Produit WHERE numProduit = ? FOR UPDATE");  // pose un verrou
+  "SELECT solde FROM Compte WHERE numCompte = ? FOR UPDATE");  // pose un verrou
 sel.setInt(1, num);
 ResultSet rs = sel.executeQuery(); rs.next();
-int stock = rs.getInt("stock");
-// ... regles metier complexes en Java ...
-majStock(c, num, stock - quantite);
+BigDecimal solde = rs.getBigDecimal("solde");
+// ... regles metier complexes en Java (plafond, decouvert autorise...) ...
+majSolde(c, num, solde.subtract(montant));
 c.commit();                                                    // libere le verrou
 \end{lstlisting}
   \begin{itemize}
@@ -318,20 +426,20 @@ c.commit();                                                    // libere le verr
 \begin{frame}{Avec \texttt{FOR UPDATE}, la 2\textsuperscript{e} transaction attend}
   \begin{center}
   \begin{tikzpicture}
-    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : commande 2 articles};
-    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : commande 3 articles};
-    \node[db] at (3.5,0) {stock en base};
-    \node[tx]  at (0,-0.8) {SELECT \ldots{} FOR UPDATE $\to$ 10};
-    \node[db]  at (3.5,-0.8) {10};
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : retrait de 20};
+    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : retrait de 30};
+    \node[db] at (3.5,0) {solde en base};
+    \node[tx]  at (0,-0.8) {SELECT \ldots{} FOR UPDATE $\to$ 100};
+    \node[db]  at (3.5,-0.8) {100};
     \node[txb, dashed] at (7,-1.5) {SELECT \ldots{} FOR UPDATE};
     \node[font=\scriptsize, text=qaaccent2] at (7,-1.95) {attend le verrou de T1};
-    \node[tx]  at (0,-2.5) {UPDATE stock = 10-2};
+    \node[tx]  at (0,-2.5) {UPDATE solde = 100-20};
     \node[tx]  at (0,-3.2) {COMMIT};
-    \node[db]  at (3.5,-3.2) {8};
-    \node[txb] at (7,-3.2) {verrou obtenu $\to$ 8};
-    \node[txb] at (7,-3.9) {UPDATE stock = 8-3};
+    \node[db]  at (3.5,-3.2) {80};
+    \node[txb] at (7,-3.2) {verrou obtenu $\to$ 80};
+    \node[txb] at (7,-3.9) {UPDATE solde = 80-30};
     \node[txb] at (7,-4.6) {COMMIT};
-    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-4.6) {\textbf{5} (correct)};
+    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-4.6) {\textbf{50} (correct)};
     \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.9);
   \end{tikzpicture}
   \end{center}
@@ -343,16 +451,25 @@ c.commit();                                                    // libere le verr
 \end{frame}
 
 \begin{frame}[fragile]{Solution 3 : verrou optimiste (colonne de version)}
-\begin{lstlisting}[language=SQL]
-ALTER TABLE Produit ADD COLUMN version INT NOT NULL DEFAULT 0;
--- lecture : on memorise la version lue (ex. 7)
-SELECT stock, version FROM Produit WHERE numProduit = 1;
--- ecriture : seulement si personne n'a modifie la ligne entre-temps
-UPDATE Produit SET stock = 8, version = version + 1
- WHERE numProduit = 1 AND version = 7;
+  \noindent{\small Chaque ligne porte un num\'ero de \textbf{version}, augment\'e \`a chaque modification. On \'ecrit seulement si la version n'a pas chang\'e depuis la lecture.}
+\begin{lstlisting}[language=SQL,basicstyle=\lstcode\scriptsize]
+ALTER TABLE Compte ADD COLUMN version INT NOT NULL DEFAULT 0;
+
+-- lecture : on memorise le solde ET la version
+SELECT solde, version FROM Compte WHERE numCompte = ?;
+-- ecriture : seulement si la version est toujours celle qu'on a lue
+UPDATE Compte SET solde = ?, version = version + 1
+ WHERE numCompte = ? AND version = ?;          -- dernier ? : la version lue
 \end{lstlisting}
-  \begin{itemize}
-    \item 0 ligne modifi\'ee $\Rightarrow$ conflit : on pr\'evient l'utilisateur ou on rejoue
+  \begin{exampleblock}{Les deux guichets}
+    \small
+    T1 et T2 lisent le solde 100, \textbf{version 7}.
+    T2 \'ecrit la premi\`ere avec \og version = 7 \fg{} : 1 ligne modifi\'ee, la version passe \`a 8.
+    T1 \'ecrit ensuite avec \og version = 7 \fg{} : \textbf{0 ligne} modifi\'ee $\Rightarrow$ conflit d\'etect\'e
+    (\texttt{executeUpdate()} renvoie 0).
+  \end{exampleblock}
+  \begin{itemize}\small
+    \item Conflit $\Rightarrow$ on pr\'evient l'utilisateur ou on rejoue (T1 relit 70, version 8, et \'ecrit 50)
     \item Aucun verrou tenu entre la lecture et l'\'ecriture : adapt\'e aux \textbf{longues interactions} (formulaire web)
     \item JPA l'automatise avec \texttt{@Version} (\alert{chapitre 6})
   \end{itemize}
@@ -365,7 +482,7 @@ UPDATE Produit SET stock = 8, version = version + 1
       \toprule
       \textbf{Approche} & \textbf{Quand l'utiliser} & \textbf{Prix \`a payer} \\
       \midrule
-      Calcul en SQL & mise \`a jour simple (compteur, stock) & aucun \\
+      Calcul en SQL & mise \`a jour simple (compteur, solde) & aucun \\
       \texttt{FOR UPDATE} & logique complexe, conflits fr\'equents & attente, risque d'interblocage \\
       Version (optimiste) & conflits rares, interaction longue & g\'erer l'\'echec (message, rejeu) \\
       \texttt{REPEATABLE READ}/ \texttt{SERIALIZABLE} & r\`egles portant sur plusieurs lignes & rejouer sur SQLState \texttt{40001} \\
@@ -374,26 +491,22 @@ UPDATE Produit SET stock = 8, version = version + 1
   \end{datacard}
 \end{frame}
 
-% ================================================================
-\section{Interblocages}
-
 \begin{frame}{Interblocage (\textit{deadlock})}
   \begin{center}
   \begin{tikzpicture}
-    \node[tx]  (a1) at (0,0) {UPDATE produit 1};
-    \node[txb] (b1) at (6,-0.6) {UPDATE produit 2};
-    \node[tx]  (a2) at (0,-1.2) {UPDATE produit 2 \ldots{} attend T2};
-    \node[txb] (b2) at (6,-1.8) {UPDATE produit 1 \ldots{} attend T1};
-    \node[font=\small\bfseries, text=qaaccent] at (0,0.6) {T1};
-    \node[font=\small\bfseries, text=qaaccent2] at (6,0.6) {T2};
+    \node[tx]  (a1) at (0,0) {UPDATE compte 1 (d\'ebit)};
+    \node[txb] (b1) at (6,-0.6) {UPDATE compte 2 (d\'ebit)};
+    \node[tx]  (a2) at (0,-1.2) {UPDATE compte 2 \ldots{} attend T2};
+    \node[txb] (b2) at (6,-1.8) {UPDATE compte 1 \ldots{} attend T1};
+    \node[font=\small\bfseries, text=qaaccent] at (0,0.6) {T1 : virement 1 $\to$ 2};
+    \node[font=\small\bfseries, text=qaaccent2] at (6,0.6) {T2 : virement 2 $\to$ 1};
     \draw[-Latex, thick, qaaccent2] (b2.west) -- (a1.east);
     \draw[-Latex, thick, qaaccent] (a2.east) -- (b1.west);
   \end{tikzpicture}
   \end{center}
   \begin{itemize}
-    \item PostgreSQL d\'etecte le cycle (au bout d'une seconde) et \textbf{annule l'une des deux} :
-      \texttt{ERROR: deadlock detected} \hfill SQLState \texttt{40P01}
-    \item Pr\'evention : toujours verrouiller dans le \textbf{m\^eme ordre} (ex. produit de plus petit num\'ero d'abord), transactions courtes
+    \item PostgreSQL d\'etecte le cycle (au bout d'une seconde) et \textbf{annule l'une des deux} transactions (erreur \texttt{40P01})
+    \item Pr\'evention : toujours verrouiller dans le \textbf{m\^eme ordre} (ex. le compte de plus petit num\'ero d'abord, quel que soit le sens du virement), transactions courtes
     \item L'application traite \texttt{40P01} comme \texttt{40001} : on \textbf{rejoue} la transaction
   \end{itemize}
 \end{frame}
@@ -405,7 +518,7 @@ for (int essai = 1; ; essai++) {
     c.setAutoCommit(false);
     c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
     try {
-      passerCommande(c, client, panier);
+      virer(c, compteA, compteB, montant);
       c.commit();
       return;
     } catch (SQLException e) {
@@ -420,75 +533,87 @@ for (int essai = 1; ; essai++) {
 \end{frame}
 
 % ================================================================
-\section{Contraintes, erreurs et bonnes pratiques}
+\section{En pratique}
 
-\begin{frame}[fragile]{Contraintes d\'eclaratives}
-\begin{lstlisting}[language=SQL,basicstyle=\lstcode\scriptsize]
-ALTER TABLE Etudiant ALTER COLUMN nom SET NOT NULL;
-ALTER TABLE Etudiant ADD CONSTRAINT chk_moy CHECK (moyenne BETWEEN 0 AND 20);
-ALTER TABLE Etudiant ADD CONSTRAINT uq_mail UNIQUE (email);
-ALTER TABLE Inscription ALTER COLUMN statut SET DEFAULT 'en attente';
-\end{lstlisting}
-  \begin{itemize}
-    \item \texttt{NOT NULL}, \texttt{CHECK}, \texttt{UNIQUE}, cl\'es primaires et \'etrang\`eres : la \textbf{base refuse} toute ligne qui les viole
-    \item \texttt{DEFAULT} n'interdit rien : il fournit la valeur utilis\'ee quand la colonne est omise \`a l'\texttt{INSERT}
-    \item \texttt{ALTER TABLE} modifie le sch\'ema sans le recr\'eer ; ajouter un \texttt{NOT NULL}, un \texttt{CHECK} ou un \texttt{UNIQUE} \'echoue si des lignes existantes violent d\'ej\`a la r\`egle
-    \item Relation plusieurs-\`a-plusieurs : \textbf{table d'association} (ex. \texttt{Inscription(numEtudiant, numCours)}) \`a cl\'e primaire composite
-  \end{itemize}
-\end{frame}
 
-\begin{frame}[fragile]{Erreurs SQL : lire le \texttt{SQLState}}
+\begin{frame}{Les erreurs remont\'ees par le SGBD}
+  Toute erreur arrive en Java comme une \texttt{SQLException}, avec un message et un \textbf{SQLState} :
+  un code normalis\'e de 5 caract\`eres, dont les \textbf{2 premiers donnent la famille}.
+  Avec PostgreSQL, ce sont toutes des \texttt{PSQLException} : on les distingue par \texttt{getSQLState()}.
+  \vspace{1mm}
   \begin{datacard}
-    \footnotesize
-    \begin{tabular}{@{}p{1.8cm}p{6.2cm}p{2.6cm}@{}}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}p{1.1cm}p{3.6cm}p{3.2cm}p{4.3cm}@{}}
       \toprule
-      \textbf{SQLState} & \textbf{Signification} & \textbf{R\'eaction} \\
+      \textbf{Famille} & \textbf{Exemples} & \textbf{Cause} & \textbf{R\'eaction du programme}\\
       \midrule
-      \texttt{23505} & doublon (cl\'e primaire, \texttt{UNIQUE}) & erreur m\'etier \\
-      \texttt{23503} & cl\'e \'etrang\`ere inexistante & erreur m\'etier \\
-      \texttt{23514} & \texttt{CHECK} viol\'e (ex. \texttt{moyenne > 20}) & erreur m\'etier \\
-      \texttt{40001} & \'echec de s\'erialisation & \textbf{rejouer} \\
-      \texttt{40P01} & interblocage d\'etect\'e & \textbf{rejouer} \\
+      \texttt{23\ldots} & \texttt{23505} doublon, \texttt{23503} cl\'e \'etrang\`ere, \texttt{23514} \texttt{CHECK} & donn\'ee refus\'ee par une contrainte
+        & \textbf{erreur m\'etier} : exception m\'etier, message clair \`a l'utilisateur\\
+      \texttt{40\ldots} & \texttt{40001} conflit, \texttt{40P01} interblocage & concurrence entre transactions
+        & \textbf{passag\`ere} : rejouer la transaction (section 3)\\
+      \texttt{08\ldots} & \texttt{08001} connexion refus\'ee, \texttt{08006} connexion perdue & r\'eseau, serveur arr\^et\'e
+        & \textbf{passag\`ere} : r\'eessayer plus tard\\
+      \texttt{42\ldots} & \texttt{42601} syntaxe, \texttt{42P01} table inconnue, \texttt{42501} droit manquant & erreur dans le code SQL
+        & \textbf{bogue} : journaliser et corriger le code\\
       \bottomrule
     \end{tabular}
   \end{datacard}
-\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-catch (SQLException e) {
-  c.rollback();
-  if ("23505".equals(e.getSQLState()))
-    throw new EtudiantExistantException(num);
-  throw e;
+  \source{Familles fix\'ees par la norme SQL ; \texttt{40P01} et \texttt{42P01} sont propres \`a PostgreSQL (documentation, annexe A).}
+\end{frame}
+
+\begin{frame}[fragile]{Traiter l'erreur c\^ot\'e programme}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\fontsize{6.6}{7.5}\selectfont]
+public void ouvrirCompte(int numCompte, BigDecimal solde, int numClient) {   // dans le DAO
+  try (Connection c = dataSource.getConnection()) {
+    c.setAutoCommit(false);
+    try {
+      insererCompte(c, numCompte, solde);
+      lierClient(c, numCompte, numClient);
+      c.commit();
+    } catch (SQLException e) {
+      c.rollback();                                   // toujours en premier
+      throw switch (String.valueOf(e.getSQLState())) {
+        case "23505" -> new CompteExistantException(numCompte);
+        case "23503" -> new ClientInconnuException(numClient);
+        case "23514" -> new RegleMetierException("Solde negatif interdit");
+        default      -> new AccesDonneesException("Erreur SQL", e);   // garder la cause
+      };
+    }
+  } catch (SQLException e) {                          // connexion, rollback, close
+    throw new AccesDonneesException("Acces a la base impossible", e);
+  }
 }
 \end{lstlisting}
-  \begin{itemize}
-    \item \texttt{PSQLException} n'a pas de sous-classe d\'edi\'ee : on lit \texttt{getSQLState()}
+  \begin{itemize}\footnotesize
+    \item Ne jamais \textbf{avaler} l'erreur (\texttt{catch} vide) ni montrer le message SQL \`a l'utilisateur (il r\'ev\`ele la structure de la base)
+    \item Au-dessus du DAO, seulement des \textbf{exceptions m\'etier}, jamais \texttt{SQLException} (chapitre 5)
   \end{itemize}
-  \source{Source : documentation PostgreSQL, annexe A \og PostgreSQL Error Codes \fg{} et \S13.5.}
 \end{frame}
 
 \begin{frame}{Bonnes pratiques}
   \begin{itemize}
     \item Des transactions \textbf{courtes} : pas d'appel r\'eseau, pas d'attente utilisateur \`a l'int\'erieur
     \item La fronti\`ere de transaction est dans la \textbf{couche service} (chapitre 5), pas dans chaque DAO
-    \item Pr\'ef\'erer les mises \`a jour \textbf{relatives} en SQL (\texttt{stock = stock - ?})
-    \item Faire v\'erifier les r\`egles par la base : \texttt{CHECK (stock >= 0)}, \texttt{UNIQUE}, cl\'es \'etrang\`eres
-    \item Montants : \texttt{NUMERIC} en SQL, \texttt{BigDecimal} en Java : \texttt{REAL}/\texttt{double} sont inexacts ($0{,}1 + 0{,}2 \neq 0{,}3$)
+    \item Pr\'ef\'erer les mises \`a jour \textbf{relatives} en SQL (\texttt{solde = solde - ?})
+    \item Faire v\'erifier les r\`egles par la base : \texttt{CHECK (solde >= 0)}, \texttt{UNIQUE}, cl\'es \'etrang\`eres
+    \item Stocker les montants en \texttt{NUMERIC} (SQL) et \texttt{BigDecimal} (Java), jamais en \texttt{REAL} ou \texttt{double}, qui arrondissent
     \item Toujours \texttt{rollback()} en cas d'exception, et \texttt{close()} pour rendre la connexion au pool
   \end{itemize}
 \end{frame}
-
-% ================================================================
-\section{Exigences pour les rendus de TP}
 
 \begin{frame}[fragile]{Secrets : le fichier \texttt{.env}}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \textbf{.env} (\alert{jamais dans Git})
-\begin{lstlisting}[language={},basicstyle=\lstcode\scriptsize]
+\begin{lstlisting}[language={},basicstyle=\lstcode\scriptsize,morecomment={[l][\color{qacodecom}\itshape]{\#}}]
+# lu par l'image PostgreSQL :
+# creation de la base au 1er demarrage
 POSTGRES_USER=app
 POSTGRES_PASSWORD=change-me
-POSTGRES_DB=campus_db
-DB_URL=jdbc:postgresql://db:5432/campus_db
+POSTGRES_DB=banque_db
+# lu par l'application Java : connexion
+DB_URL=jdbc:postgresql://db:5432/banque_db
 DB_USER=app
 DB_PASSWORD=change-me
 \end{lstlisting}

@@ -146,17 +146,24 @@ private boolean clientExisteDeja(int numClient) throws SQLException {
 }
 \end{lstlisting}
 
-Pour faire les choses encore plus proprement, on ne se contente pas de traiter les requêtes de type \texttt{SQLException}. On Distingue les erreurs selon leur type (ex: violation de contrainte, connexion perdue). Par exemple :
+Pour faire les choses encore plus proprement, on ne se contente pas d'attraper \texttt{SQLException} : on distingue les erreurs selon leur type
+(violation de contrainte, connexion perdue\ldots). Avec PostgreSQL, toutes les erreurs arrivent sous la forme d'une \texttt{PSQLException} :
+on les distingue par leur code \textbf{SQLState} (\texttt{getSQLState()}), dont les deux premiers caractères donnent la famille (voir le chapitre 2). Par exemple :
 \begin{lstlisting}
 try {
     // ...
-} catch (SQLIntegrityConstraintViolationException e) {
-    System.err.println("Violation de contrainte : " + e.getMessage());
 } catch (SQLException e) {
-    System.err.println("Erreur SQL : " + e.getMessage());
+    String etat = String.valueOf(e.getSQLState());
+    if (etat.equals("23505")) {
+        System.err.println("Client deja existant");
+    } else if (etat.startsWith("23")) {
+        System.err.println("Violation de contrainte : " + e.getMessage());
+    } else {
+        System.err.println("Erreur SQL " + etat + " : " + e.getMessage());
+    }
 }
-
 \end{lstlisting}
+\textit{Attention : \texttt{catch (SQLIntegrityConstraintViolationException e)} ne fonctionne pas avec PostgreSQL, car son pilote ne lève jamais cette sous-classe.}
 
 \section{Tâches à réaliser}
 \subsection{Méthodes à implémenter}
