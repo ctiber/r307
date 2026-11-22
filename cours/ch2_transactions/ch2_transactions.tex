@@ -20,7 +20,9 @@
 \rtitleslide{2}{Transactions et concurrence d'acc\`es}
 
 % ================================================================
-\section{Transactions}
+\section{Transactions et gestion des erreurs}
+
+\subsection{Transactions en JDBC}
 
 \begin{frame}{Qu'est-ce qu'une transaction ?}
   Une \textbf{transaction} est une \textbf{unit\'e logique de travail} : tout ou rien (\texttt{COMMIT} ou \texttt{ROLLBACK}).\par
@@ -40,7 +42,7 @@
       \textbf{C}oh\'erence & Avec \texttt{CHECK (solde >= 0)}, virer 100\,\texteuro{} d'un compte \`a 80\,\texteuro{} \'echoue : tout est annul\'e
         & V\'erifie les contraintes \textbf{d\'eclar\'ees} \`a chaque requ\^ete ; les autres r\`egles sont \`a la charge de l'application\\
       \textbf{I}solation & Compte \`a 100\,\texteuro{} ; deux guichets retirent 20 et 30\,\texteuro{} en m\^eme temps : il doit rester~50\,\texteuro{}
-        & Contr\^ole les acc\`es concurrents ; le degr\'e d\'epend du \textbf{niveau d'isolation} $\to$ section 2\\
+        & Contr\^ole les acc\`es concurrents ; le degr\'e d\'epend du \textbf{niveau d'isolation} $\to$ partie 2\\
       \textbf{D}urabilit\'e & Coupure de courant juste apr\`es le \texttt{COMMIT} : au red\'emarrage, le virement est l\`a
         & \'Ecrit les changements dans un \textbf{journal} sur disque avant de confirmer le \texttt{COMMIT} ; rejou\'e au red\'emarrage\newline{\color{qamuted}\mbox{WAL (PostgreSQL)}, \mbox{\textit{redo log} (Oracle, MySQL)}, \mbox{\textit{transaction log} (SQL Server)}}\\
       \bottomrule
@@ -135,9 +137,115 @@ ALTER TABLE Agent  ALTER COLUMN estDirecteur SET DEFAULT false;
   \end{itemize}
 \end{frame}
 
-% ================================================================
-\section{Concurrence et isolation}
+\subsection{G\'erer les erreurs}
 
+\begin{frame}{Les erreurs remont\'ees par le SGBD}
+  Toute erreur arrive en Java comme une \texttt{SQLException}, avec un message et un \textbf{SQLState} :
+  un code normalis\'e de 5 caract\`eres, dont les \textbf{2 premiers donnent la famille}.
+  Avec PostgreSQL, ce sont toutes des \texttt{PSQLException} : on les distingue par \texttt{getSQLState()}.
+  \vspace{1mm}
+  \begin{datacard}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}p{1.1cm}p{3.6cm}p{3.2cm}p{4.3cm}@{}}
+      \toprule
+      \textbf{Famille} & \textbf{Exemples} & \textbf{Cause} & \textbf{R\'eaction du programme}\\
+      \midrule
+      \texttt{23\ldots} & \texttt{23505} doublon, \texttt{23503} cl\'e \'etrang\`ere, \texttt{23514} \texttt{CHECK} & donn\'ee refus\'ee par une contrainte
+        & \textbf{erreur m\'etier} : exception m\'etier, message clair \`a l'utilisateur\\
+      \texttt{40\ldots} & \texttt{40001} conflit, \texttt{40P01} interblocage & concurrence entre transactions
+        & \textbf{passag\`ere} : rejouer la transaction (partie 2)\\
+      \texttt{08\ldots} & \texttt{08001} connexion refus\'ee, \texttt{08006} connexion perdue & r\'eseau, serveur arr\^et\'e
+        & \textbf{passag\`ere} : r\'eessayer plus tard\\
+      \texttt{42\ldots} & \texttt{42601} syntaxe, \texttt{42P01} table inconnue, \texttt{42501} droit manquant & erreur dans le code SQL
+        & \textbf{bogue} : journaliser et corriger le code\\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
+  \source{Familles fix\'ees par la norme SQL ; \texttt{40P01} et \texttt{42P01} sont propres \`a PostgreSQL (documentation, annexe A).}
+\end{frame}
+
+\begin{frame}[fragile]{Traiter l'erreur c\^ot\'e programme}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\fontsize{6.6}{7.5}\selectfont]
+public void ouvrirCompte(int numCompte, BigDecimal solde, int numClient) {   // dans le DAO
+  try (Connection c = dataSource.getConnection()) {
+    c.setAutoCommit(false);
+    try {
+      insererCompte(c, numCompte, solde);
+      lierClient(c, numCompte, numClient);
+      c.commit();
+    } catch (SQLException e) {
+      c.rollback();                                   // toujours en premier
+      throw switch (String.valueOf(e.getSQLState())) {
+        case "23505" -> new CompteExistantException(numCompte);
+        case "23503" -> new ClientInconnuException(numClient);
+        case "23514" -> new RegleMetierException("Solde negatif interdit");
+        default      -> new AccesDonneesException("Erreur SQL", e);   // garder la cause
+      };
+    }
+  } catch (SQLException e) {                          // connexion, rollback, close
+    throw new AccesDonneesException("Acces a la base impossible", e);
+  }
+}
+\end{lstlisting}
+  \begin{itemize}\footnotesize
+    \item Ne jamais \textbf{avaler} l'erreur (\texttt{catch} vide) ni montrer le message SQL \`a l'utilisateur (il r\'ev\`ele la structure de la base)
+    \item Au-dessus du DAO, seulement des \textbf{exceptions m\'etier}, jamais \texttt{SQLException} (chapitre 5)
+  \end{itemize}
+\end{frame}
+
+\subsection{Bonnes pratiques et secrets}
+
+\begin{frame}{Bonnes pratiques (1/2) : transactions et erreurs}
+  \begin{itemize}
+    \item Faire v\'erifier les r\`egles par la base : \texttt{CHECK (solde >= 0)}, \texttt{UNIQUE}, cl\'es \'etrang\`eres
+    \item Stocker les montants en \texttt{NUMERIC} (SQL) et \texttt{BigDecimal} (Java), jamais en \texttt{REAL} ou \texttt{double}, qui arrondissent
+    \item Toujours \texttt{rollback()} en cas d'exception, et \texttt{close()} pour rendre la connexion au pool
+    \item Distinguer les erreurs par leur \texttt{SQLState} : erreur m\'etier, erreur passag\`ere ou bogue
+    \item Ne jamais mettre un mot de passe dans le code : fichier \texttt{.env}, hors de Git (diapo suivante)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Secrets : le fichier \texttt{.env}}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{.env} (\alert{jamais dans Git})
+\begin{lstlisting}[language={},basicstyle=\lstcode\scriptsize,morecomment={[l][\color{qacodecom}\itshape]{\#}}]
+# lu par l'image PostgreSQL :
+# creation de la base au 1er demarrage
+POSTGRES_USER=app
+POSTGRES_PASSWORD=change-me
+POSTGRES_DB=banque_db
+# lu par l'application Java : connexion
+DB_URL=jdbc:postgresql://db:5432/banque_db
+DB_USER=app
+DB_PASSWORD=change-me
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Lecture c\^ot\'e Java}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+// conteneur : injecte par Docker
+System.getenv("DB_URL");
+// hors Docker : dotenv-java
+Dotenv.configure()
+  .ignoreIfMissing().load()
+  .get("DB_URL");
+\end{lstlisting}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  \begin{itemize}
+    \item \texttt{.env} dans \texttt{.gitignore} ; on versionne un \texttt{.env.example} sans secret
+    \item Docker Compose injecte \texttt{.env} dans le conteneur (\texttt{env\_file})
+    \item Hors Docker (IntelliJ) : l'h\^ote \texttt{db} devient \texttt{localhost}
+  \end{itemize}
+\end{frame}
+
+% ================================================================
+\section{Conflits d'acc\`es et solutions}
+
+\subsection{Concurrence et isolation}
 \begin{frame}{Pourquoi la concurrence est in\'evitable}
   \begin{itemize}
     \item Une application web ou mobile sert \textbf{plusieurs utilisateurs en m\^eme temps}
@@ -307,8 +415,8 @@ c.commit();
   \end{block}
 \end{frame}
 
-% ================================================================
-\section{\'Eviter les conflits}
+
+\subsection{\'Eviter les conflits}
 
 \begin{frame}{\'Eviter la mise \`a jour perdue : trois approches}
   Le probl\`eme des deux guichets vient d'une \textbf{fen\^etre} entre la lecture du solde et son \'ecriture :
@@ -559,109 +667,15 @@ for (int essai = 1; ; essai++) {
 \end{lstlisting}
 \end{frame}
 
-% ================================================================
-\section{En pratique}
+\subsection{Pour conclure}
 
-
-\begin{frame}{Les erreurs remont\'ees par le SGBD}
-  Toute erreur arrive en Java comme une \texttt{SQLException}, avec un message et un \textbf{SQLState} :
-  un code normalis\'e de 5 caract\`eres, dont les \textbf{2 premiers donnent la famille}.
-  Avec PostgreSQL, ce sont toutes des \texttt{PSQLException} : on les distingue par \texttt{getSQLState()}.
-  \vspace{1mm}
-  \begin{datacard}
-    \scriptsize
-    \renewcommand{\arraystretch}{1.15}
-    \begin{tabular}{@{}p{1.1cm}p{3.6cm}p{3.2cm}p{4.3cm}@{}}
-      \toprule
-      \textbf{Famille} & \textbf{Exemples} & \textbf{Cause} & \textbf{R\'eaction du programme}\\
-      \midrule
-      \texttt{23\ldots} & \texttt{23505} doublon, \texttt{23503} cl\'e \'etrang\`ere, \texttt{23514} \texttt{CHECK} & donn\'ee refus\'ee par une contrainte
-        & \textbf{erreur m\'etier} : exception m\'etier, message clair \`a l'utilisateur\\
-      \texttt{40\ldots} & \texttt{40001} conflit, \texttt{40P01} interblocage & concurrence entre transactions
-        & \textbf{passag\`ere} : rejouer la transaction (section 3)\\
-      \texttt{08\ldots} & \texttt{08001} connexion refus\'ee, \texttt{08006} connexion perdue & r\'eseau, serveur arr\^et\'e
-        & \textbf{passag\`ere} : r\'eessayer plus tard\\
-      \texttt{42\ldots} & \texttt{42601} syntaxe, \texttt{42P01} table inconnue, \texttt{42501} droit manquant & erreur dans le code SQL
-        & \textbf{bogue} : journaliser et corriger le code\\
-      \bottomrule
-    \end{tabular}
-  \end{datacard}
-  \source{Familles fix\'ees par la norme SQL ; \texttt{40P01} et \texttt{42P01} sont propres \`a PostgreSQL (documentation, annexe A).}
-\end{frame}
-
-\begin{frame}[fragile]{Traiter l'erreur c\^ot\'e programme}
-\begin{lstlisting}[language=Java,basicstyle=\lstcode\fontsize{6.6}{7.5}\selectfont]
-public void ouvrirCompte(int numCompte, BigDecimal solde, int numClient) {   // dans le DAO
-  try (Connection c = dataSource.getConnection()) {
-    c.setAutoCommit(false);
-    try {
-      insererCompte(c, numCompte, solde);
-      lierClient(c, numCompte, numClient);
-      c.commit();
-    } catch (SQLException e) {
-      c.rollback();                                   // toujours en premier
-      throw switch (String.valueOf(e.getSQLState())) {
-        case "23505" -> new CompteExistantException(numCompte);
-        case "23503" -> new ClientInconnuException(numClient);
-        case "23514" -> new RegleMetierException("Solde negatif interdit");
-        default      -> new AccesDonneesException("Erreur SQL", e);   // garder la cause
-      };
-    }
-  } catch (SQLException e) {                          // connexion, rollback, close
-    throw new AccesDonneesException("Acces a la base impossible", e);
-  }
-}
-\end{lstlisting}
-  \begin{itemize}\footnotesize
-    \item Ne jamais \textbf{avaler} l'erreur (\texttt{catch} vide) ni montrer le message SQL \`a l'utilisateur (il r\'ev\`ele la structure de la base)
-    \item Au-dessus du DAO, seulement des \textbf{exceptions m\'etier}, jamais \texttt{SQLException} (chapitre 5)
-  \end{itemize}
-\end{frame}
-
-\begin{frame}{Bonnes pratiques}
+\begin{frame}{Bonnes pratiques (2/2) : concurrence}
   \begin{itemize}
-    \item Des transactions \textbf{courtes} : pas d'appel r\'eseau, pas d'attente utilisateur \`a l'int\'erieur
+    \item Des transactions \textbf{courtes} : pas d'appel r\'eseau, pas d'attente utilisateur \`a l'int\'erieur, car un verrou tenu bloque les autres
+    \item Pr\'ef\'erer les mises \`a jour \textbf{relatives} en SQL (\texttt{solde = solde - ?}) ; \texttt{FOR UPDATE} si la logique est trop complexe
+    \item \textbf{Rejouer} la transaction sur \texttt{40001} et \texttt{40P01}, avec un nombre d'essais limit\'e
+    \item Verrouiller dans le \textbf{m\^eme ordre} quand une transaction touche plusieurs lignes
     \item La fronti\`ere de transaction est dans la \textbf{couche service} (chapitre 5), pas dans chaque DAO
-    \item Pr\'ef\'erer les mises \`a jour \textbf{relatives} en SQL (\texttt{solde = solde - ?})
-    \item Faire v\'erifier les r\`egles par la base : \texttt{CHECK (solde >= 0)}, \texttt{UNIQUE}, cl\'es \'etrang\`eres
-    \item Stocker les montants en \texttt{NUMERIC} (SQL) et \texttt{BigDecimal} (Java), jamais en \texttt{REAL} ou \texttt{double}, qui arrondissent
-    \item Toujours \texttt{rollback()} en cas d'exception, et \texttt{close()} pour rendre la connexion au pool
-  \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Secrets : le fichier \texttt{.env}}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \textbf{.env} (\alert{jamais dans Git})
-\begin{lstlisting}[language={},basicstyle=\lstcode\scriptsize,morecomment={[l][\color{qacodecom}\itshape]{\#}}]
-# lu par l'image PostgreSQL :
-# creation de la base au 1er demarrage
-POSTGRES_USER=app
-POSTGRES_PASSWORD=change-me
-POSTGRES_DB=banque_db
-# lu par l'application Java : connexion
-DB_URL=jdbc:postgresql://db:5432/banque_db
-DB_USER=app
-DB_PASSWORD=change-me
-\end{lstlisting}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \textbf{Lecture c\^ot\'e Java}
-\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-// conteneur : injecte par Docker
-System.getenv("DB_URL");
-// hors Docker : dotenv-java
-Dotenv.configure()
-  .ignoreIfMissing().load()
-  .get("DB_URL");
-\end{lstlisting}
-    \end{column}
-  \end{columns}
-  \vspace{2mm}
-  \begin{itemize}
-    \item \texttt{.env} dans \texttt{.gitignore} ; on versionne un \texttt{.env.example} sans secret
-    \item Docker Compose injecte \texttt{.env} dans le conteneur (\texttt{env\_file})
-    \item Hors Docker (IntelliJ) : l'h\^ote \texttt{db} devient \texttt{localhost}
   \end{itemize}
 \end{frame}
 
