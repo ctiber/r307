@@ -172,14 +172,14 @@ try {
     }
 }
 \end{lstlisting}
-\textit{Attention : \texttt{catch (SQLIntegrityConstraintViolationException e)} ne fonctionne pas avec PostgreSQL, car son pilote ne lève jamais cette sous-classe.}
+\textit{Attention : avec PostgreSQL, un \texttt{catch} sur \texttt{SQLIntegrityConstraint\allowbreak ViolationException} ne fonctionne pas, car son pilote ne lève jamais cette sous-classe.}
 
 \section{Tâches à réaliser}
 \subsection{Méthodes à implémenter}
 Ajoutez les méthodes suivantes dans \texttt{BanqueDAO} :
 \begin{itemize}
-    \item \texttt{ajouterCompteClient(int numCompte, int numClient)} : pour gérer la relation entre un compte et un client.
-    \item \texttt{obtenirComptesParClient(int numClient)} : pour récupérer tous les comptes d’un client.
+    \item \texttt{ajouterCompteClient(int numCompte, int numClient)} :\\ pour gérer la relation entre un compte et un client.
+    \item \texttt{obtenirComptesParClient(int numClient)} :\\ pour récupérer tous les comptes d’un client.
 \end{itemize}
 
 \subsection{Classes métier mises à jour}
@@ -213,18 +213,18 @@ Ouvrez \textbf{deux} terminaux, et dans chacun un shell \texttt{psql} sur la bas
 \textbf{dans l'ordre indiqué}, en alternant les terminaux :
 
 \begin{center}
-\begin{tabular}{@{}rll@{}}
+\begin{tabular}{@{}rcl@{}}
 \toprule
-\textbf{Étape} & \textbf{Terminal A} & \textbf{Terminal B} \\
+\textbf{Étape} & \textbf{Terminal} & \textbf{Commande} \\
 \midrule
-1 & \texttt{BEGIN;} & \\
-2 & \texttt{SELECT solde FROM Compte WHERE numCompte = 1;} & \\
-3 & & \texttt{BEGIN;} \\
-4 & & \texttt{SELECT solde FROM Compte WHERE numCompte = 1;} \\
-5 & & \texttt{UPDATE Compte SET solde = 950 WHERE numCompte = 1;} \\
-6 & & \texttt{COMMIT;} \\
-7 & \texttt{UPDATE Compte SET solde = 900 WHERE numCompte = 1;} & \\
-8 & \texttt{COMMIT;} & \\
+1 & A & \texttt{BEGIN;} \\
+2 & A & \texttt{SELECT solde FROM Compte WHERE numCompte = 1;} \\
+3 & B & \texttt{BEGIN;} \\
+4 & B & \texttt{SELECT solde FROM Compte WHERE numCompte = 1;} \\
+5 & B & \texttt{UPDATE Compte SET solde = 950 WHERE numCompte = 1;} \\
+6 & B & \texttt{COMMIT;} \\
+7 & A & \texttt{UPDATE Compte SET solde = 900 WHERE numCompte = 1;} \\
+8 & A & \texttt{COMMIT;} \\
 \bottomrule
 \end{tabular}
 \end{center}
