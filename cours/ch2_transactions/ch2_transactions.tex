@@ -286,27 +286,35 @@ Dotenv.configure()
 
 \begin{frame}{Les anomalies de concurrence}
   \begin{datacard}
-    \small
-    \begin{tabular}{@{}p{3.6cm}p{8.8cm}@{}}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}p{3.0cm}p{4.4cm}p{5.1cm}@{}}
       \toprule
-      \textbf{Anomalie} & \textbf{Ce qui se passe} \\
+      \textbf{Anomalie} & \textbf{D\'efinition} & \textbf{Exemple (compte \`a 100\,\texteuro)} \\
       \midrule
-      Lecture sale\newline{\scriptsize\color{qamuted}\textit{dirty read} (P1)} & T1 lit une valeur modifi\'ee par T2 \textbf{non encore valid\'ee} ; T2 fait ensuite \texttt{ROLLBACK} \\
-      Lecture non r\'ep\'etable\newline{\scriptsize\color{qamuted}\textit{non-repeatable read} (P2)} & T1 lit deux fois la m\^eme ligne et obtient deux valeurs diff\'erentes (T2 a valid\'e entre-temps) \\
-      Lecture fant\^ome\newline{\scriptsize\color{qamuted}\textit{phantom read} (P3)} & T1 relance une requ\^ete et voit des \textbf{lignes en plus ou en moins} (insertion/suppression de T2) \\
-      Mise \`a jour perdue\newline{\scriptsize\color{qamuted}\textit{lost update} (P4)} & T1 et T2 lisent puis \'ecrivent la m\^eme ligne : l'\'ecriture de l'une \'ecrase celle de l'autre \\
+      1. Lecture sale\newline{\color{qamuted}\textit{dirty read}} & T1 lit une valeur \'ecrite par T2 \textbf{pas encore valid\'ee}
+        & T2 a d\'epos\'e 50 mais n'a pas encore fait son \texttt{COMMIT} ; T1 lit 150. Si T2 annule, T1 a utilis\'e un solde qui \textbf{n'a jamais exist\'e} \\
+      2. Lecture non r\'ep\'etable\newline{\color{qamuted}\textit{non-repeatable read}} & T1 lit deux fois la m\^eme ligne et obtient deux valeurs diff\'erentes
+        & T1 lit 100 ; T2 retire 30 et valide ; T1 relit 70 \\
+      3. Lecture fant\^ome\newline{\color{qamuted}\textit{phantom read}} & T1 relance la m\^eme requ\^ete et obtient des \textbf{lignes en plus ou en moins}
+        & T1 compte les op\'erations du compte : 3 ; T2 en ajoute une et valide ; T1 recompte : 4 \\
+      4. Mise \`a jour perdue\newline{\color{qamuted}\textit{lost update}} & T1 et T2 lisent puis \'ecrivent la m\^eme ligne : une \'ecriture \'ecrase l'autre
+        & les deux guichets : 80 au lieu de 50 \\
       \bottomrule
     \end{tabular}
   \end{datacard}
   \vspace{1mm}
-  \source{P1 \`a P3 : ph\'enom\`enes de la norme ANSI SQL-92. P4 : ajout\'e par Berenson et al. (SIGMOD 1995), absent de la norme.}
+  {\small\color{qamuted} Lecture sale : impossible dans PostgreSQL, qui ne lit jamais une donn\'ee non valid\'ee ; possible dans MySQL ou SQL Server en \texttt{READ UNCOMMITTED}.}\\[1mm]
+  \source{Les trois premi\`eres sont d\'efinies par la norme SQL ; la mise \`a jour perdue a \'et\'e ajout\'ee par Berenson et al. (SIGMOD 1995).}
 \end{frame}
 
-\begin{frame}{Exemple : une lecture incoh\'erente (\textit{read skew})}
+\begin{frame}{Anomalie 5 : lecture incoh\'erente {\normalsize\mdseries -- variante de la lecture non r\'ep\'etable}}
+  \noindent{\small Comme pour la lecture non r\'ep\'etable, T1 lit \`a deux moments et voit \textbf{deux \'etats} de la base ;
+  mais ici, elle lit \textbf{deux lignes diff\'erentes} (les comptes A puis B). En anglais : \textit{read skew}.}
   \begin{center}
-  \begin{tikzpicture}
-    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : virement de 40 (A $\to$ B)};
-    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : affiche A + B};
+  \begin{tikzpicture}[yscale=0.85]
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T2 : virement de 40 (A $\to$ B)};
+    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T1 : affiche A + B};
     \node[db] at (3.5,0) {A = 50, B = 50};
     \node[tx]  at (0,-0.8) {UPDATE A = A - 40};
     \node[db]  at (3.5,-0.8) {A = 10 (non valid\'e)};
@@ -321,8 +329,8 @@ Dotenv.configure()
   \end{tikzpicture}
   \end{center}
   \begin{itemize}
-    \item A et B : deux comptes du m\^eme client. PostgreSQL ne lit \textbf{jamais} une valeur non valid\'ee, mais deux \texttt{SELECT} s\'epar\'es peuvent voir \textbf{deux \'etats} de la base
-    \item Rem\`ede : \textbf{une seule requ\^ete} (\texttt{SELECT SUM(solde) \ldots{}}) ou \texttt{REPEATABLE READ}
+    \item Pas une lecture sale : T1 ne lit que des valeurs valid\'ees, avant puis apr\`es le virement
+    \item Rem\`edes : \textbf{une seule requ\^ete} (\texttt{SELECT SUM(solde) \ldots}) ou \texttt{REPEATABLE READ}
   \end{itemize}
 \end{frame}
 
@@ -343,7 +351,7 @@ Dotenv.configure()
   \vspace{1mm}
   {\footnotesize\color{qamuted} $^{*}$ selon la norme. PostgreSQL est plus strict : \texttt{READ UNCOMMITTED} s'y comporte comme \texttt{READ COMMITTED}
   (jamais de lecture sale), et \texttt{REPEATABLE READ} y emp\^eche aussi les fant\^omes.
-  La colonne \og M\`aj perdue \fg{} n'est pas dans la norme (P4, Berenson et al. 1995).
+  La colonne \og M\`aj perdue \fg{} n'est pas dans la norme (Berenson et al. 1995).
   Source : documentation PostgreSQL, \S13.2.}
   \begin{itemize}
     \item Plus le niveau est \'elev\'e, plus il y a de transactions \textbf{refus\'ees} ou \textbf{bloqu\'ees} : on paie l'isolation en d\'ebit
