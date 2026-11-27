@@ -367,7 +367,7 @@ Dotenv.configure()
       \toprule
       \textbf{Niveau} & \textbf{Ce que voit la transaction} & \textbf{Exemple}\\
       \midrule
-      \texttt{READ COMMITTED}\newline{\color{qamuted}d\'efaut} & une nouvelle photo des donn\'ees valid\'ees \textbf{\`a chaque requ\^ete}
+      \texttt{READ COMMITTED}\newline{\color{qamuted}par d\'efaut dans PostgreSQL} & une nouvelle photo des donn\'ees valid\'ees \textbf{\`a chaque requ\^ete}
         & lecture incoh\'erente : deux \texttt{SELECT} voient deux \'etats (140\,\texteuro)\\
       \texttt{REPEATABLE READ} & \textbf{une seule photo} pour toute la transaction : relire une ligne redonne la m\^eme valeur (d'o\`u le nom) ; modifier une ligne chang\'ee depuis est refus\'e
         & les deux guichets : T1 est refus\'ee (\texttt{40001}), puis rejou\'ee $\to$ 50\,\texteuro\\
