@@ -473,8 +473,9 @@ if (ps.executeUpdate() == 0) throw new SoldeInsuffisantException(num);
   \end{itemize}
 \end{frame}
 
-\begin{frame}{Les verrous de ligne : partag\'e (S) et exclusif (X)}
-  Un \textbf{verrou} est une r\'eservation qu'une transaction pose sur une ligne, pour la prot\'eger des autres transactions.
+\begin{frame}{Solution 2 : verrou pessimiste {\normalsize\mdseries -- les verrous de ligne S et X}}
+  La solution 2 \textbf{ferme la fen\^etre} : d\`es la lecture, on pose un \textbf{verrou} sur la ligne,
+  une r\'eservation qui la prot\`ege des autres transactions. Il en existe deux types :
   \vspace{1mm}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
@@ -499,7 +500,7 @@ if (ps.executeUpdate() == 0) throw new SoldeInsuffisantException(num);
   {\small Un \texttt{SELECT} simple ne pose \textbf{aucun} verrou : il lit la photo de la base, il n'attend jamais et ne bloque personne.}
 \end{frame}
 
-\begin{frame}{Quand deux transactions veulent la m\^eme ligne}
+\begin{frame}{Solution 2 : verrou pessimiste {\normalsize\mdseries -- quand deux transactions veulent la m\^eme ligne}}
   \begin{center}
   \begin{datacard}
     \small
@@ -520,7 +521,7 @@ if (ps.executeUpdate() == 0) throw new SoldeInsuffisantException(num);
   \source{Source : documentation PostgreSQL, \S13.3 \og Explicit Locking \fg{}. PostgreSQL a en r\'ealit\'e quatre modes de verrou de ligne ; S et X suffisent pour raisonner.}
 \end{frame}
 
-\begin{frame}[fragile]{Solution 2 : verrou pessimiste (\texttt{SELECT \ldots{} FOR UPDATE})}
+\begin{frame}[fragile]{Solution 2 : verrou pessimiste {\normalsize\mdseries -- en pratique avec \texttt{SELECT \ldots{} FOR UPDATE}}}
 \begin{lstlisting}[language=Java]
 c.setAutoCommit(false);
 PreparedStatement sel = c.prepareStatement(
