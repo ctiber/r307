@@ -25,41 +25,96 @@
 
 \begin{frame}{De la requ\^ete SQL au r\'esultat}
   \begin{itemize}
-    \item SQL est \textbf{d\'eclaratif} : on dit \emph{quoi}, pas \emph{comment}
-    \item L'\textbf{optimiseur} (\textit{planner}) choisit un \textbf{plan d'ex\'ecution} parmi de nombreux possibles :
-      \begin{itemize}
-        \item parcourir toute la table (\textit{Seq Scan}) ou passer par un index (\textit{Index Scan}, \textit{Bitmap Scan}) ?
-        \item quel algorithme de jointure (\textit{Nested Loop}, \textit{Hash Join}, \textit{Merge Join}) ? dans quel ordre ?
-      \end{itemize}
-    \item Il estime un \textbf{co\^ut} pour chaque plan \`a partir de \textbf{statistiques} sur les donn\'ees (\texttt{ANALYZE})
+    \item SQL est \textbf{d\'eclaratif} : on dit \emph{quoi} obtenir, pas \emph{comment}
+    \item L'\textbf{optimiseur} (\textit{planner}) choisit un \textbf{plan d'ex\'ecution} : comment lire chaque table,
+      dans quel ordre et avec quel algorithme faire les jointures (diapo suivante)
+    \item Il estime un \textbf{co\^ut} pour chaque plan possible \`a partir de \textbf{statistiques} sur les donn\'ees
+      (nombre de lignes, valeurs fr\'equentes\ldots, calcul\'ees par la commande \texttt{ANALYZE}) et garde le moins cher
     \item Le d\'eveloppeur agit sur deux leviers :
       \begin{enumerate}
-        \item la \textbf{structure physique} : index, types, contraintes
-        \item la \textbf{fa\c{c}on d'interroger} depuis l'application : requ\^etes, lots, pagination, nombre d'allers-retours
+        \item la \textbf{structure physique} de la base : surtout les \textbf{index} (section 2)
+        \item la \textbf{fa\c{c}on d'interroger} depuis l'application (section 3) : moins d'allers-retours avec le serveur
+          (envoyer les requ\^etes \textbf{par lots}, c'est-\`a-dire plusieurs \`a la fois), pagination efficace
       \end{enumerate}
   \end{itemize}
 \end{frame}
 
+\begin{frame}{Les briques d'un plan d'ex\'ecution}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Lire une table (parcours)}
+        \scriptsize
+        \textbf{Seq Scan} : lit \textbf{toute} la table, ligne par ligne, et garde celles qui conviennent\\[0.6ex]
+        \textbf{Index Scan} : cherche dans l'\textbf{index} les lignes qui conviennent, puis va lire chacune dans la table\\[0.6ex]
+        \textbf{Bitmap Scan} : rep\`ere d'abord dans l'index \textbf{toutes} les lignes qui conviennent, puis lit la table
+        dans l'ordre o\`u elles sont rang\'ees ; efficace pour quelques dizaines \`a milliers de lignes. Dans un plan : \textit{Bitmap Index Scan} puis \textit{Bitmap Heap Scan}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Joindre deux tables A et B}
+        \scriptsize
+        \textbf{Nested Loop} : pour chaque ligne de A, cherche les lignes de B correspondantes ; rapide si A est petite et B index\'ee\\[0.6ex]
+        \textbf{Hash Join} : range la plus petite table dans une table de hachage, puis parcourt l'autre ; pour les grands volumes\\[0.6ex]
+        \textbf{Merge Join} : trie A et B sur la cl\'e de jointure puis les fusionne ; int\'eressant si elles sont d\'ej\`a tri\'ees
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  {\small Exemple : la somme des op\'erations d'un client (\texttt{Compte} $\bowtie$ \texttt{Operation}, 1 million d'op\'erations)
+  se fait par \textbf{Hash Join} sans index (87 ms), par \textbf{Nested Loop} une fois les index cr\'e\'es (0,06 ms).}
+  \par\vspace{1mm}
+  {\scriptsize\color{qamuted} Mesures : PostgreSQL 16 dans Docker (r\'eglages par d\'efaut), portable Intel Core Ultra 7, 32 Go, SSD ;
+  donn\'ees du TP3 (\texttt{generer\_donnees.sql} : 100\,000 clients, 200\,000 comptes, 1 million d'op\'erations), sans parall\'elisme.}
+\end{frame}
+
+\begin{frame}[fragile]{Deux usages du mot \texttt{ANALYZE}}
+  \begin{block}{La commande \texttt{ANALYZE} : calculer les statistiques}
+    \footnotesize
+    \begin{itemize}
+      \item \texttt{ANALYZE;} ou \texttt{ANALYZE Operation;} lit un \textbf{\'echantillon} de la table et enregistre
+        des statistiques (nombre de lignes, valeurs distinctes, valeurs fr\'equentes\ldots)
+      \item L'optimiseur s'en sert pour \textbf{estimer} le nombre de lignes de chaque \'etape, donc pour choisir le plan
+      \item PostgreSQL la lance tout seul (\textit{autovacuum}) quand une table a beaucoup chang\'e, mais avec du retard :
+        apr\`es un gros chargement, on la lance \textbf{\`a la main} (c'est la derni\`ere ligne du script du TP)
+      \item Statistiques absentes ou p\'erim\'ees $\Rightarrow$ estimations fausses $\Rightarrow$ \alert{mauvais plan}
+    \end{itemize}
+  \end{block}
+  \begin{block}{L'option \texttt{EXPLAIN ANALYZE} : ex\'ecuter et mesurer}
+    \footnotesize
+    \begin{itemize}
+      \item \texttt{EXPLAIN requ\^ete} : affiche le plan et ses \textbf{estimations}, sans ex\'ecuter la requ\^ete
+      \item \texttt{EXPLAIN ANALYZE requ\^ete} : \textbf{ex\'ecute} la requ\^ete et ajoute les valeurs \textbf{r\'eelles}
+        (temps, nombre de lignes)
+      \item \alert{Attention} : \texttt{EXPLAIN ANALYZE DELETE \ldots} supprime vraiment les lignes ; l'entourer de
+        \texttt{BEGIN; \ldots{} ROLLBACK;}
+    \end{itemize}
+  \end{block}
+\end{frame}
+
 \begin{frame}[fragile]{Lire un plan : \texttt{EXPLAIN ANALYZE}}
-  Table \texttt{Operation} : 1 million de lignes, aucun index sur \texttt{numCompte}
+  \noindent{\small Table \texttt{Operation} : 1 million de lignes, aucun index sur \texttt{numCompte}.}
 \begin{lstlisting}[style=plan]
 EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
 
- Gather  (cost=1000.00..13561.93 rows=6 width=25) (actual time=5.211..18.546 rows=2 loops=1)
-   Workers Planned: 2
-   Workers Launched: 2
-   ->  Parallel Seq Scan on operation  (cost=0.00..12561.33 rows=2 width=25)
-                                       (actual time=10.874..14.583 rows=1 loops=3)
-         Filter: (numcompte = 4242)
-         Rows Removed by Filter: 333333
- Planning Time: 0.284 ms
- Execution Time: 18.609 ms
+ Seq Scan on operation  (cost=0.00..19853.00 rows=6 width=25) (actual time=7.758..35.809 rows=2 loops=1)
+   Filter: (numcompte = 4242)
+   Rows Removed by Filter: 999998
+ Planning Time: 0.068 ms
+ Execution Time: 35.831 ms
 \end{lstlisting}
-  \begin{itemize}
-    \item \texttt{EXPLAIN} : plan \textbf{estim\'e} ; \texttt{EXPLAIN ANALYZE} : ex\'ecute r\'eellement et mesure
-    \item \texttt{cost} : unit\'e arbitraire ; \texttt{rows} estim\'ees vs r\'eelles ; \texttt{Rows Removed by Filter} : travail gaspill\'e
-    \item Ici : \alert{1 million de lignes lues pour en garder 2}
-  \end{itemize}
+  \begin{datacard}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{@{}p{3.6cm}p{8.9cm}@{}}
+      \texttt{Seq Scan on operation} & le parcours choisi : toute la table \texttt{Operation} est lue\\
+      \texttt{cost=0.00..19853.00} & co\^ut \textbf{estim\'e} (d\'ebut..fin), compt\'e en lectures de page, \textbf{pas en ms} : sert \`a comparer les plans entre eux\\
+      \texttt{rows=6} / \texttt{actual \ldots{} rows=2} & lignes \textbf{estim\'ees} par l'optimiseur / lignes \textbf{r\'eellement} obtenues\\
+      \texttt{Rows Removed by Filter} & lignes lues puis jet\'ees : ici \alert{1 million de lignes lues pour en garder 2}\\
+      \texttt{Execution Time} & dur\'ee r\'eelle d'ex\'ecution\\
+    \end{tabular}
+  \end{datacard}
+  {\scriptsize\color{qamuted} Mesures faites sans parall\'elisme
+  (\texttt{SET max\_parallel\_workers\_per\_gather = 0}) pour un plan plus lisible.}
 \end{frame}
 
 % ================================================================
@@ -91,6 +146,15 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
       \end{itemize}
     \end{column}
   \end{columns}
+  \vspace{2mm}
+  \begin{exampleblock}{Autres types d'index (PostgreSQL)}
+    \scriptsize
+    \textbf{Hash} : \'egalit\'e seulement \quad
+    \textbf{GIN} : mots d'un texte, JSON, tableaux \quad
+    \textbf{GiST} : donn\'ees g\'eom\'etriques, intervalles \quad
+    \textbf{BRIN} : tr\`es grandes tables rang\'ees dans l'ordre de la colonne (dates)\\
+    Syntaxe : \texttt{CREATE INDEX \ldots{} USING gin (\ldots)}. Dans ce cours, le B-tree suffit.
+  \end{exampleblock}
 \end{frame}
 
 \begin{frame}[fragile]{Cr\'eer un index et mesurer}
@@ -98,25 +162,27 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
 CREATE INDEX idx_operation_compte ON Operation(numCompte);
 \end{lstlisting}
 \begin{lstlisting}[style=plan]
- Bitmap Heap Scan on operation  (cost=4.47..28.03 rows=6 width=25) (actual time=0.017..0.019 rows=2 loops=1)
+ Bitmap Heap Scan on operation  (cost=4.47..28.03 rows=6 width=25)
+                                (actual time=0.020..0.022 rows=2 loops=1)
    Recheck Cond: (numcompte = 4242)
    ->  Bitmap Index Scan on idx_operation_compte  (cost=0.00..4.47 rows=6 width=0)
-                                                  (actual time=0.013..0.013 rows=2 loops=1)
+                                                  (actual time=0.017..0.017 rows=2 loops=1)
          Index Cond: (numcompte = 4242)
- Execution Time: 0.029 ms
+ Execution Time: 0.043 ms
 \end{lstlisting}
   \begin{datacard}
     \small
     \begin{tabular}{@{}lrr@{}}
       \toprule
-      \textbf{Requ\^ete (mesures PostgreSQL 16, 1 M d'op\'erations)} & \textbf{sans index} & \textbf{avec index} \\
+      \textbf{Requ\^ete (PostgreSQL 16, 1 M d'op\'erations)} & \textbf{sans index} & \textbf{avec index} \\
       \midrule
-      Op\'erations d'un compte & 19 ms & 0,03 ms \\
-      Somme des op\'erations des comptes d'un client & 39 ms & 0,06 ms \\
+      Op\'erations d'un compte & 36 ms & 0,04 ms \\
+      Somme des op\'erations des comptes d'un client & 87 ms & 0,06 ms \\
       \texttt{DELETE} de 50 comptes (v\'erif. de cl\'e \'etrang\`ere) & \alert{2\,182 ms} & 0,6 ms \\
       \bottomrule
     \end{tabular}
   \end{datacard}
+  {\scriptsize\color{qamuted} M\^eme environnement que pour les briques d'un plan (PostgreSQL 16, Docker, 1 M d'op\'erations, sans parall\'elisme).}
 \end{frame}
 
 \begin{frame}{Quels index existent d\'ej\`a ?}
@@ -194,7 +260,7 @@ WHERE dateOperation = ?
 % ================================================================
 \section{Optimiser c\^ot\'e application}
 
-\begin{frame}[fragile]{R\'eduire les allers-retours : les lots (\textit{batch})}
+\begin{frame}[fragile]{R\'eduire les allers-retours : envoyer par lots (\textit{batch})}
 \begin{lstlisting}[language=Java]
 c.setAutoCommit(false);                       // une seule transaction
 try (PreparedStatement ps = c.prepareStatement(
@@ -209,6 +275,7 @@ try (PreparedStatement ps = c.prepareStatement(
 c.commit();
 \end{lstlisting}
   \begin{itemize}
+    \item Un \textbf{lot} : plusieurs requ\^etes envoy\'ees au serveur \textbf{en un seul aller-retour}, au lieu d'une \`a la fois
     \item Une requ\^ete = un aller-retour r\'eseau + (en autocommit) une \'ecriture disque synchrone
     \item Avec le pilote PostgreSQL, ajouter \texttt{?reWriteBatchedInserts=true} \`a l'URL JDBC
       regroupe les lignes en \texttt{INSERT} multi-valeurs
