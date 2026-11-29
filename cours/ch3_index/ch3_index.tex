@@ -124,37 +124,62 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
   \begin{columns}[c]
     \begin{column}{0.55\textwidth}
       \begin{center}
-      \begin{tikzpicture}[level distance=1.0cm, sibling distance=2.1cm]
-        \node[bnode] {2000 | 4000}
-          child[qamuted] {node[leaf] {500 | 1200}}
-          child[qamuted] {node[leaf] {2500 | 3100}}
-          child[qamuted] {node[leaf] {4242 | 4800}};
-        \node[row] (r1) at (-1.8,-2.2) {ligne};
-        \node[row] (r2) at (0,-2.2) {ligne};
-        \node[row] (r3) at (1.8,-2.2) {ligne};
-        \draw[-Latex, qaaccent2, thick] (2.1,-1.25) -- (r3.north);
-        \node[font=\tiny, text=qamuted] at (0,-2.75) {table (tas de lignes, non tri\'ees)};
+      \begin{tikzpicture}[scale=1.1, transform shape, lbl/.style={font=\tiny, text=qamuted, fill=qabg, inner sep=1pt}]
+        % racine : valeurs de separation
+        \node[bnode] (root) at (0,0) {2000 | 4000};
+        \node[font=\tiny, text=qaaccent, anchor=west] at (1.0,0) {racine};
+        % feuilles : valeurs de numCompte presentes dans la table
+        \node[leaf] (f1) at (-2.3,-1.3) {500 | 1200};
+        \node[leaf] (f2) at (0,-1.3) {2500 | 3100};
+        \node[leaf] (f3) at (2.3,-1.3) {4242 | 4800};
+        \draw[qamuted] (root.south) -- node[lbl, pos=0.55] {$<$ 2000} (f1.north);
+        \draw[qamuted] (root.south) -- node[lbl, pos=0.55] {2000 \`a 3999} (f2.north);
+        \draw[qaaccent2, thick] (root.south) -- node[lbl, pos=0.55] {$\geq$ 4000} (f3.north);
+        \draw[<->, qaline, dashed] (f1.east) -- (f2.west);
+        \draw[<->, qaline, dashed] (f2.east) -- (f3.west);
+        \node[font=\tiny, text=qaaccent2, anchor=north] at (0,-1.62) {feuilles};
+        % table : lignes dans le desordre
+        \foreach \v/\x in {2500/-2.4, 4800/-1.2, 4242/0, 500/1.2, 1200/2.4}
+          \node[row] (r\v) at (\x,-2.6) {\v\,\ldots};
+        \draw[-Latex, qaaccent2, thick] ([xshift=-0.35cm]f3.south) -- (r4242.north east);
+        \node[font=\tiny, text=qamuted] at (0,-3.05) {table : lignes rang\'ees dans le d\'esordre};
       \end{tikzpicture}
       \end{center}
     \end{column}
     \begin{column}{0.42\textwidth}
+      \small
       \begin{itemize}
-        \item Arbre \textbf{tri\'e et \'equilibr\'e} sur la valeur de la colonne
-        \item Recherche en $O(\log n)$ au lieu de $O(n)$
+        \item Index sur \texttt{numCompte}, \textbf{tri\'e} sur ses valeurs (type par d\'efaut de \texttt{CREATE INDEX})
+        \item \textbf{Racine} : valeurs de s\'eparation ; chaque trait m\`ene \`a un intervalle
+        \item \textbf{Feuilles} : les valeurs, chacune avec l'\textbf{adresse} de sa ligne ; reli\'ees entre elles pour \texttt{BETWEEN}
+        \item Chercher 4242 : $4242 \geq 4000$ $\rightarrow$ feuille de droite $\rightarrow$ ligne
+        \item Arbre \textbf{\'equilibr\'e} : recherche en $O(\log n)$ au lieu de $O(n)$
         \item Sert pour \texttt{=}, \texttt{<}, \texttt{>}, \texttt{BETWEEN}, \texttt{ORDER BY}, jointures
-        \item Type par d\'efaut de \texttt{CREATE INDEX}
       \end{itemize}
     \end{column}
   \end{columns}
-  \vspace{2mm}
-  \begin{exampleblock}{Autres types d'index (PostgreSQL)}
-    \scriptsize
-    \textbf{Hash} : \'egalit\'e seulement \quad
-    \textbf{GIN} : mots d'un texte, JSON, tableaux \quad
-    \textbf{GiST} : donn\'ees g\'eom\'etriques, intervalles \quad
-    \textbf{BRIN} : tr\`es grandes tables rang\'ees dans l'ordre de la colonne (dates)\\
-    Syntaxe : \texttt{CREATE INDEX \ldots{} USING gin (\ldots)}. Dans ce cours, le B-tree suffit.
-  \end{exampleblock}
+\end{frame}
+
+\begin{frame}{Autres types d'index (PostgreSQL)}
+  \begin{datacard}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}lp{10.5cm}@{}}
+      \toprule
+      \textbf{Type} & \textbf{Usage} \\
+      \midrule
+      \textbf{B-tree} & par d\'efaut : \texttt{=}, \texttt{<}, \texttt{>}, \texttt{BETWEEN}, \texttt{ORDER BY}, jointures \\
+      \textbf{Hash} & \'egalit\'e seulement \\
+      \textbf{GIN} & recherche \`a l'int\'erieur d'une valeur : mots d'un texte, cl\'es d'un JSON, \'el\'ements d'un tableau \\
+      \textbf{GiST} & donn\'ees g\'eom\'etriques, intervalles : par exemple, deux p\'eriodes se chevauchent-elles ? \\
+      \textbf{BRIN} & tr\`es grandes tables rang\'ees dans l'ordre de la colonne (dates d'un journal) ; index minuscule \\
+      \bottomrule
+    \end{tabular}
+  \end{datacard}
+  \begin{itemize}
+    \item Syntaxe : \texttt{CREATE INDEX idx\_nom ON Table USING gin (colonne);}
+    \item Dans ce cours et en TP, le \textbf{B-tree} suffit
+  \end{itemize}
 \end{frame}
 
 \begin{frame}[fragile]{Cr\'eer un index et mesurer}
@@ -203,7 +228,8 @@ CREATE INDEX idx_operation_compte ON Operation(numCompte);
     \begin{column}{0.5\textwidth}
       \textbf{Fonction appliqu\'ee \`a la colonne}
 \begin{lstlisting}[language=SQL]
--- index sur nomClient ignore :
+-- trouve Dupont, DUPONT, dupont
+-- (index sur nomClient ignore) :
 WHERE lower(nomClient) = 'dupont'
 -- solution : index sur l'expression
 CREATE INDEX ON Client(lower(nomClient));
@@ -287,7 +313,8 @@ c.commit();
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
 \begin{lstlisting}[language=SQL]
--- page 45 001 : lit et jette 900 000 lignes
+-- page 45 001 (20 lignes par page) :
+-- lit et jette 900 000 lignes
 SELECT * FROM Operation
  ORDER BY numOperation
  LIMIT 20 OFFSET 900000;
@@ -306,8 +333,11 @@ SELECT * FROM Operation
   \end{columns}
   \vspace{3mm}
   \begin{itemize}
-    \item \texttt{OFFSET} est simple mais son co\^ut cro\^it avec le num\'ero de page
-    \item La pagination par cl\'e (\textit{keyset}) utilise l'index et reste constante
+    \item \texttt{LIMIT 20 OFFSET 900000} : \textbf{saute} 900\,000 lignes et garde les 20 suivantes ; le SGBD doit lire
+      et compter les lignes saut\'ees, donc c'est \alert{de plus en plus lent} avec le num\'ero de page
+    \item Pagination par cl\'e (\textit{keyset}) : on retient la \textbf{derni\`ere valeur affich\'ee} et l'index va
+      directement \`a la suivante ; le temps est \textbf{constant}
+    \item Limite : on ne va qu'\`a la page suivante (ou pr\'ec\'edente), pas directement \`a la page $N$
   \end{itemize}
 \end{frame}
 
