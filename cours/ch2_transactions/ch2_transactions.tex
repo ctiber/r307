@@ -287,17 +287,17 @@ Dotenv.configure()
 \begin{frame}{Les anomalies de concurrence}
   \begin{datacard}
     \scriptsize
-    \renewcommand{\arraystretch}{1.25}
+    \renewcommand{\arraystretch}{1.1}
     \begin{tabular}{@{}p{3.0cm}p{4.4cm}p{5.1cm}@{}}
       \toprule
       \textbf{Anomalie} & \textbf{D\'efinition} & \textbf{Exemple (compte \`a 100\,\texteuro)} \\
       \midrule
       1. Lecture sale\newline{\color{qamuted}\textit{dirty read}} & T1 lit une valeur \'ecrite par T2 \textbf{pas encore valid\'ee}
         & T2 a d\'epos\'e 50 mais n'a pas encore fait son \texttt{COMMIT} ; T1 lit 150. Si T2 annule, T1 a utilis\'e un solde qui \textbf{n'a jamais exist\'e} \\
-      2. Lecture non r\'ep\'etable\newline{\color{qamuted}\textit{non-repeatable read}} & T1 lit deux fois la m\^eme ligne et obtient deux valeurs diff\'erentes
+      2. Lecture non r\'ep\'etable\newline{\color{qamuted}\textit{non-repeatable read}} & T1 lit deux fois la \textbf{m\^eme ligne} et obtient deux valeurs : T2 l'a \textbf{modifi\'ee} (\texttt{UPDATE})
         & T1 v\'erifie qu'un retrait de 80 est possible : lit 100, OK ; T2 retire 30 et valide ; T1 relit 70 pour d\'ebiter : 70 $-$ 80 = \alert{$-$10}, sa v\'erification ne vaut plus \\
-      3. Lecture fant\^ome\newline{\color{qamuted}\textit{phantom read}} & T1 relance la m\^eme requ\^ete et obtient des \textbf{lignes en plus ou en moins}
-        & T1 compte les op\'erations du compte : 3 ; T2 en ajoute une et valide ; T1 recompte : 4 \\
+      3. Lecture fant\^ome\newline{\color{qamuted}\textit{phantom read}} & T1 lit deux fois les lignes d'une m\^eme condition (\texttt{WHERE}) et en trouve \textbf{en plus ou en moins} : T2 en a \textbf{ins\'er\'e} ou supprim\'e
+        & Relev\'e : T1 liste les op\'erations du compte (3 lignes) ; T2 \textbf{ins\`ere} une op\'eration et valide ; T1 calcule le total : \texttt{SUM} porte sur \alert{4 lignes}, la 4\textsuperscript{e} est le \og fant\^ome \fg{} \\
       4. Mise \`a jour perdue\newline{\color{qamuted}\textit{lost update}} & T1 et T2 lisent puis \'ecrivent la m\^eme ligne : une \'ecriture \'ecrase l'autre
         & les deux guichets : 80 au lieu de 50 \\
       \bottomrule
@@ -334,7 +334,7 @@ Dotenv.configure()
   \end{itemize}
 \end{frame}
 
-\begin{frame}{Les quatre niveaux d'isolation}
+\begin{frame}{Les quatre niveaux d'isolation {\normalsize\mdseries -- d\'etecter les conflits et les signaler par une erreur}}
   \begin{datacard}
     \small
     \begin{tabular}{@{}lcccc@{}}
