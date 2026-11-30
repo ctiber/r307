@@ -286,51 +286,94 @@ Dotenv.configure()
 
 \begin{frame}{Les anomalies de concurrence}
   \begin{datacard}
-    \scriptsize
-    \renewcommand{\arraystretch}{1.1}
-    \begin{tabular}{@{}p{3.0cm}p{4.4cm}p{5.1cm}@{}}
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{@{}p{4.0cm}p{8.5cm}@{}}
       \toprule
-      \textbf{Anomalie} & \textbf{D\'efinition} & \textbf{Exemple (compte \`a 100\,\texteuro)} \\
+      \textbf{Anomalie} & \textbf{D\'efinition} \\
       \midrule
-      1. Lecture sale\newline{\color{qamuted}\textit{dirty read}} & T1 lit une valeur \'ecrite par T2 \textbf{pas encore valid\'ee}
-        & T2 a d\'epos\'e 50 mais n'a pas encore fait son \texttt{COMMIT} ; T1 lit 150. Si T2 annule, T1 a utilis\'e un solde qui \textbf{n'a jamais exist\'e} \\
-      2. Lecture non r\'ep\'etable\newline{\color{qamuted}\textit{non-repeatable read}} & T1 lit deux fois la \textbf{m\^eme ligne} et obtient deux valeurs : T2 l'a \textbf{modifi\'ee} (\texttt{UPDATE})
-        & T1 v\'erifie qu'un retrait de 80 est possible : lit 100, OK ; T2 retire 30 et valide ; T1 relit 70 pour d\'ebiter : 70 $-$ 80 = \alert{$-$10}, sa v\'erification ne vaut plus \\
-      3. Lecture fant\^ome\newline{\color{qamuted}\textit{phantom read}} & T1 lit deux fois les lignes d'une m\^eme condition (\texttt{WHERE}) et en trouve \textbf{en plus ou en moins} : T2 en a \textbf{ins\'er\'e} ou supprim\'e
-        & Relev\'e : T1 liste les op\'erations du compte (3 lignes) ; T2 \textbf{ins\`ere} une op\'eration et valide ; T1 calcule le total : \texttt{SUM} porte sur \alert{4 lignes}, la 4\textsuperscript{e} est le \og fant\^ome \fg{} \\
-      4. Mise \`a jour perdue\newline{\color{qamuted}\textit{lost update}} & T1 et T2 lisent puis \'ecrivent la m\^eme ligne : une \'ecriture \'ecrase l'autre
-        & les deux guichets : 80 au lieu de 50 \\
+      1. Lecture sale\newline{\color{qamuted}\textit{dirty read}} & T1 lit une valeur \'ecrite par T2 \textbf{pas encore valid\'ee} \\
+      2. Lecture non r\'ep\'etable\newline{\color{qamuted}\textit{non-repeatable read}} & T1 lit deux fois la \textbf{m\^eme ligne} et obtient deux valeurs : T2 l'a \textbf{modifi\'ee} (\texttt{UPDATE}) \\
+      3. Lecture fant\^ome\newline{\color{qamuted}\textit{phantom read}} & T1 lit deux fois les lignes d'une m\^eme condition (\texttt{WHERE}) et en trouve \textbf{en plus ou en moins} : T2 en a \textbf{ins\'er\'e} ou supprim\'e \\
+      4. Mise \`a jour perdue\newline{\color{qamuted}\textit{lost update}} & T1 et T2 lisent puis \'ecrivent la m\^eme ligne : une \'ecriture \'ecrase l'autre (les deux guichets) \\
       \bottomrule
     \end{tabular}
   \end{datacard}
   \vspace{1mm}
-  {\small\color{qamuted} Lecture sale : impossible dans PostgreSQL, qui ne lit jamais une donn\'ee non valid\'ee ; possible dans MySQL ou SQL Server en \texttt{READ UNCOMMITTED}.}\\[1mm]
+  {\small Un exemple de chaque anomalie dans les diapos suivantes.}\\[1mm]
   \source{Les trois premi\`eres sont d\'efinies par la norme SQL ; la mise \`a jour perdue a \'et\'e ajout\'ee par Berenson et al. (SIGMOD 1995).}
 \end{frame}
 
-\begin{frame}{Anomalie 5 : lecture incoh\'erente {\normalsize\mdseries -- variante de la lecture non r\'ep\'etable}}
-  \noindent{\small Comme pour la lecture non r\'ep\'etable, T1 lit \`a deux moments et voit \textbf{deux \'etats} de la base ;
-  mais ici, elle lit \textbf{deux lignes diff\'erentes} (les comptes A puis B). En anglais : \textit{read skew}.}
+\begin{frame}{Anomalie 1 : lecture sale {\normalsize\mdseries -- \textit{dirty read}}}
+  \noindent{\small T1 lit une valeur que T2 a \'ecrite mais \textbf{pas encore valid\'ee} ; T2 annule ensuite.}
   \begin{center}
   \begin{tikzpicture}[yscale=0.85]
-    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T2 : virement de 40 (A $\to$ B)};
-    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T1 : affiche A + B};
-    \node[db] at (3.5,0) {A = 50, B = 50};
-    \node[tx]  at (0,-0.8) {UPDATE A = A - 40};
-    \node[db]  at (3.5,-0.8) {A = 10 (non valid\'e)};
-    \node[txb] at (7,-1.5) {SELECT A $\to$ 50};
-    \node[tx]  at (0,-2.2) {UPDATE B = B + 40};
-    \node[tx]  at (0,-2.9) {COMMIT};
-    \node[db]  at (3.5,-2.9) {A = 10, B = 90};
-    \node[txb] at (7,-3.6) {SELECT B $\to$ 90};
-    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-4.3) {\textbf{140} (au lieu de 100)};
-    \node[font=\scriptsize, text=qaaccent2, anchor=west] at (5.2,-4.3) {$\leftarrow$ 50 + 90};
-    \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.6);
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : retrait de 120};
+    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : d\'ep\^ot de 50};
+    \node[db] at (3.5,0) {solde = 100};
+    \node[txb] at (7,-0.8) {UPDATE solde = 100 + 50};
+    \node[db]  at (3.5,-0.8) {150 (non valid\'e)};
+    \node[tx]  at (0,-1.5) {SELECT solde $\to$ 150 : OK};
+    \node[txb] at (7,-2.2) {ROLLBACK};
+    \node[db]  at (3.5,-2.2) {100};
+    \node[tx]  at (0,-2.9) {UPDATE solde = solde $-$ 120};
+    \node[tx]  at (0,-3.6) {COMMIT};
+    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-3.6) {\textbf{$-$20}};
+    \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-3.9);
   \end{tikzpicture}
   \end{center}
-  \begin{itemize}
-    \item Pas une lecture sale : T1 ne lit que des valeurs valid\'ees, avant puis apr\`es le virement
-    \item Rem\`edes : \textbf{une seule requ\^ete} (\texttt{SELECT SUM(solde) \ldots}) ou \texttt{REPEATABLE READ}
+  \begin{itemize}\small
+    \item T1 a autoris\'e le retrait sur un solde de 150 qui \textbf{n'a jamais exist\'e}
+    \item \textbf{Impossible dans PostgreSQL} : T1 lirait 100, la derni\`ere valeur valid\'ee ; possible dans MySQL
+      ou SQL Server en \texttt{READ UNCOMMITTED}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Anomalie 2 : lecture non r\'ep\'etable {\normalsize\mdseries -- \textit{non-repeatable read}}}
+  \noindent{\small T1 lit deux fois la \textbf{m\^eme ligne} ; entre les deux, T2 l'a \textbf{modifi\'ee} (\texttt{UPDATE}) et valid\'ee.}
+  \begin{center}
+  \begin{tikzpicture}[yscale=0.85]
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : retrait de 80};
+    \node[font=\small\bfseries, text=qaaccent2] at (7,0) {T2 : retrait de 30};
+    \node[db] at (3.5,0) {solde = 100};
+    \node[tx]  at (0,-0.8) {SELECT solde $\to$ 100 : OK};
+    \node[tx, dashed, draw=qamuted, text=qamuted, minimum height=0.95cm, font=\scriptsize] at (0,-1.85)
+      {autres traitements en Java\\(plafond du jour, frais\ldots)};
+    \node[txb] at (7,-1.5) {UPDATE solde = solde $-$ 30};
+    \node[txb] at (7,-2.2) {COMMIT};
+    \node[db]  at (3.5,-2.2) {70};
+    \node[tx]  at (0,-2.9) {SELECT solde $\to$ 70 (pour d\'ebiter)};
+    \node[tx]  at (0,-3.6) {UPDATE solde = 70 $-$ 80};
+    \node[db, draw=qaaccent2, text=qaaccent2] at (3.5,-3.6) {\textbf{$-$10}};
+    \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-3.9);
+  \end{tikzpicture}
+  \end{center}
+  \begin{itemize}\small
+    \item T1 a d\'ecid\'e sur 100 et agit sur 70 : sa v\'erification \textbf{ne vaut plus}
+    \item \texttt{REPEATABLE READ} : T1 relit 100 (sa photo) et son \texttt{UPDATE} est refus\'e (\texttt{40001}) ;
+      avec \texttt{FOR UPDATE} d\`es la 1\textsuperscript{re} lecture, T2 attend
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Anomalie 3 : lecture fant\^ome {\normalsize\mdseries -- \textit{phantom read}}}
+  \noindent{\small T1 lit deux fois les lignes d'une m\^eme condition ; entre les deux, T2 en a \textbf{ins\'er\'e} une (\texttt{INSERT}).}
+  \begin{center}
+  \begin{tikzpicture}[yscale=0.85]
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : relev\'e du compte 1};
+    \node[font=\small\bfseries, text=qaaccent2] at (7.8,0) {T2 : d\'ep\^ot sur le compte 1};
+    \node[db] at (4.0,0) {3 op\'erations};
+    \node[tx]  at (0,-0.8) {SELECT * FROM Operation\\WHERE numCompte = 1 $\to$ 3 lignes};
+    \node[txb] at (7.8,-1.6) {INSERT INTO Operation \ldots};
+    \node[txb] at (7.8,-2.3) {COMMIT};
+    \node[db]  at (4.0,-2.3) {4 op\'erations};
+    \node[tx]  at (0,-3.1) {SELECT SUM(montant) \ldots\\WHERE numCompte = 1 $\to$ 4 lignes};
+    \node[db, draw=qaaccent2, text=qaaccent2, align=center] at (4.6,-4.0) {\textbf{3 lignes affich\'ees, total sur 4}};
+    \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.3);
+  \end{tikzpicture}
+  \end{center}
+  \begin{itemize}\small
+    \item Aucune ligne lue n'a chang\'e : une ligne est \textbf{apparue} ; verrouiller les 3 lignes lues n'aurait rien emp\^ech\'e
+    \item PostgreSQL en \texttt{REPEATABLE READ} : T1 lit sa photo, elle voit 3 lignes dans les deux requ\^etes
   \end{itemize}
 \end{frame}
 
@@ -360,33 +403,65 @@ Dotenv.configure()
   \end{itemize}
 \end{frame}
 
-\begin{frame}{Que garantit chaque niveau ?}
-  \begin{datacard}
-    \scriptsize
-    \renewcommand{\arraystretch}{1.1}
-    \begin{tabular}{@{}p{2.3cm}p{6.3cm}p{3.8cm}@{}}
-      \toprule
-      \textbf{Niveau} & \textbf{Ce que voit la transaction} & \textbf{Exemple}\\
-      \midrule
-      \texttt{READ COMMITTED}\newline{\color{qamuted}par d\'efaut dans PostgreSQL} & une nouvelle photo des donn\'ees valid\'ees \textbf{\`a chaque requ\^ete}
-        & lecture incoh\'erente : deux \texttt{SELECT} voient deux \'etats (140\,\texteuro)\\
-      \texttt{REPEATABLE READ} & \textbf{une seule photo} pour toute la transaction : relire une ligne redonne la m\^eme valeur (d'o\`u le nom) ; modifier une ligne chang\'ee depuis est refus\'e
-        & les deux guichets : T1 est refus\'ee (\texttt{40001}), puis rejou\'ee $\to$ 50\,\texteuro\\
-      \texttt{SERIALIZABLE} & la m\^eme photo ; en plus, le SGBD \textbf{surveille ce qu'elle a lu} : si une autre transaction l'a modifi\'e entre-temps, l'une des deux peut \^etre refus\'ee
-        & voir ci-dessous\\
-      \bottomrule
-    \end{tabular}
-  \end{datacard}
-  \vspace{1mm}
-  \begin{exampleblock}{Ce que seul \texttt{SERIALIZABLE} emp\^eche (\textit{write skew})}
-    \small
-    R\`egle de la banque : pour un client, $A + B \geq 0$. Au d\'epart, $A = B = 50$.
-    T1 retire 80 de A, T2 retire 80 de B ; chacune v\'erifie $A + B = 100$ sur \textbf{sa} photo, puis \'ecrit.
-    \begin{itemize}
-      \item \texttt{REPEATABLE READ} : elles modifient des lignes diff\'erentes, les deux passent $\to$ $A + B = -60$
-      \item \texttt{SERIALIZABLE} : PostgreSQL d\'etecte le conflit et refuse T2 (\texttt{40001}) $\to$ $A + B = 20$
-    \end{itemize}
-  \end{exampleblock}
+\begin{frame}{Que garantit chaque niveau ? {\normalsize\mdseries -- \texttt{READ COMMITTED} et \texttt{REPEATABLE READ}}}
+  \noindent{\small M\^eme sc\'enario (anomalie 2), deux niveaux. Solde = 100 ; T1 retire 80, T2 retire 30.}
+  \vspace{-1mm}
+  \begin{center}
+  \begin{tikzpicture}[yscale=0.72, tx/.append style={minimum width=3.9cm, minimum height=0.45cm, inner ysep=1pt},
+      db/.append style={minimum width=3.9cm, minimum height=0.45cm, inner ysep=1pt},
+      note/.style={font=\scriptsize, text=qamuted}]
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 en \texttt{READ COMMITTED}};
+    \node[font=\small\bfseries, text=qaaccent2] at (4.65,0) {T2};
+    \node[font=\small\bfseries, text=qaaccent] at (9.3,0) {T1 en \texttt{REPEATABLE READ}};
+    \node[tx]  at (0,-0.8) {SELECT solde $\to$ 100};
+    \node[tx]  at (9.3,-0.8) {SELECT solde $\to$ 100};
+    \node[note] at (9.3,-1.45) {photo prise ici, gard\'ee jusqu'\`a la fin};
+    \node[txb] at (4.65,-2.1) {UPDATE solde = solde $-$ 30};
+    \node[txb] at (4.65,-2.9) {COMMIT $\to$ solde = 70};
+    \node[tx]  at (0,-3.7) {SELECT solde $\to$ 70};
+    \node[note] at (0,-4.35) {nouvelle photo \`a chaque requ\^ete};
+    \node[tx]  at (9.3,-3.7) {SELECT solde $\to$ 100};
+    \node[note] at (9.3,-4.35) {m\^eme photo : lecture r\'ep\'et\'ee};
+    \node[tx]  at (0,-5.1) {UPDATE solde = solde $-$ 80};
+    \node[tx]  at (9.3,-5.1) {UPDATE solde = solde $-$ 80};
+    \node[db, draw=qaaccent2, text=qaaccent2] at (0,-6.0) {accept\'e $\to$ \textbf{$-$10}};
+    \node[db, draw=qaaccent2, text=qaaccent2] at (9.3,-6.0) {refus\'e : erreur \textbf{\texttt{40001}}};
+    \draw[timeline] (-2.3,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.3,-6.2);
+  \end{tikzpicture}
+  \end{center}
+  \begin{itemize}\small
+    \item \texttt{READ COMMITTED} (d\'efaut PG) : chaque requ\^ete voit les derni\`eres donn\'ees valid\'ees
+    \item \texttt{REPEATABLE READ} : une seule photo ; T2 a modifi\'e la ligne et valid\'e \textbf{apr\`es} la photo de T1, donc l'\texttt{UPDATE}
+      de T1 est \textbf{refus\'e} (la premi\`ere qui valide gagne) ; T1 est rejou\'ee, relit 70 et refuse le retrait
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Que garantit chaque niveau ? {\normalsize\mdseries -- \texttt{SERIALIZABLE} d\'etecte aussi le \textit{write skew}}}
+  \noindent{\small R\`egle : un compte peut \^etre \`a d\'ecouvert, mais pour un client, $A + B \geq 0$. Un \texttt{CHECK} ne peut pas
+  l'exprimer (il ne voit qu'une ligne) : c'est l'\textbf{application} qui la v\'erifie (\texttt{SELECT A + B}, puis \texttt{UPDATE} si OK).
+  Le SGBD ne conna\^it pas la r\`egle, quel que soit le niveau.}
+  \begin{center}
+  \begin{tikzpicture}[yscale=0.55]
+    \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : retrait de 80 sur A};
+    \node[font=\small\bfseries, text=qaaccent2] at (7.4,0) {T2 : retrait de 80 sur B};
+    \node[db] at (3.7,0) {A = 50, B = 50};
+    \node[tx]  at (0,-0.9) {SELECT A + B $\to$ 100 : OK};
+    \node[txb] at (7.4,-1.8) {SELECT A + B $\to$ 100 : OK};
+    \node[tx]  at (0,-2.7) {UPDATE A = A $-$ 80};
+    \node[txb] at (7.4,-3.6) {UPDATE B = B $-$ 80};
+    \node[tx]  at (0,-4.5) {COMMIT};
+    \node[db]  at (3.7,-4.5) {A = $-$30, B = 50};
+    \node[txb, draw=qaaccent2, thick] (c2) at (7.4,-5.4) {COMMIT};
+    \node[font=\scriptsize, text=qaaccent2, anchor=east] at ([xshift=-2mm]c2.west) {erreur ici en \texttt{SERIALIZABLE} $\rightarrow$};
+    \draw[timeline] (-2.4,-0.5) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-5.7);
+  \end{tikzpicture}
+  \end{center}
+  \begin{itemize}\small
+    \item \texttt{REPEATABLE READ} : T1 et T2 modifient des lignes diff\'erentes, donc \textbf{aucune erreur} ;
+      le \texttt{COMMIT} de T2 passe $\to$ $A + B = \alert{-60}$, r\`egle viol\'ee
+    \item \texttt{SERIALIZABLE} : \textbf{m\^eme code}, seul le niveau change. PostgreSQL voit que chacune a lu ce que l'autre
+      a modifi\'e ; le \texttt{COMMIT} de T2 \'echoue (\texttt{40001}) $\to$ $A + B = 20$. Rejou\'ee, T2 relit 20 et refuse le retrait
+  \end{itemize}
 \end{frame}
 
 \begin{frame}[fragile]{Choisir le niveau d'isolation}
