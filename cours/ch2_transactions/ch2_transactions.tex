@@ -295,7 +295,7 @@ Dotenv.configure()
       1. Lecture sale\newline{\color{qamuted}\textit{dirty read}} & T1 lit une valeur \'ecrite par T2 \textbf{pas encore valid\'ee}
         & T2 a d\'epos\'e 50 mais n'a pas encore fait son \texttt{COMMIT} ; T1 lit 150. Si T2 annule, T1 a utilis\'e un solde qui \textbf{n'a jamais exist\'e} \\
       2. Lecture non r\'ep\'etable\newline{\color{qamuted}\textit{non-repeatable read}} & T1 lit deux fois la m\^eme ligne et obtient deux valeurs diff\'erentes
-        & T1 lit 100 ; T2 retire 30 et valide ; T1 relit 70 \\
+        & T1 v\'erifie qu'un retrait de 80 est possible : lit 100, OK ; T2 retire 30 et valide ; T1 relit 70 pour d\'ebiter : 70 $-$ 80 = \alert{$-$10}, sa v\'erification ne vaut plus \\
       3. Lecture fant\^ome\newline{\color{qamuted}\textit{phantom read}} & T1 relance la m\^eme requ\^ete et obtient des \textbf{lignes en plus ou en moins}
         & T1 compte les op\'erations du compte : 3 ; T2 en ajoute une et valide ; T1 recompte : 4 \\
       4. Mise \`a jour perdue\newline{\color{qamuted}\textit{lost update}} & T1 et T2 lisent puis \'ecrivent la m\^eme ligne : une \'ecriture \'ecrase l'autre
@@ -353,8 +353,9 @@ Dotenv.configure()
   (jamais de lecture sale), et \texttt{REPEATABLE READ} y emp\^eche aussi les fant\^omes.
   La colonne \og M\`aj perdue \fg{} n'est pas dans la norme (Berenson et al. 1995).
   Source : documentation PostgreSQL, \S13.2.}
-  \begin{itemize}
-    \item Plus le niveau est \'elev\'e, plus il y a de transactions \textbf{refus\'ees} ou \textbf{bloqu\'ees} : on paie l'isolation en d\'ebit
+  \begin{itemize}\small
+    \item \og D\'etect\'ee \fg{} : le SGBD ne l'\'evite pas, il \textbf{refuse} l'une des transactions (erreur \texttt{40001}) ;
+      plus le niveau est \'elev\'e, plus il y a de refus \`a traiter
     \item Dans PostgreSQL, chaque transaction lit une \og photo \fg{} (snapshot) de la base : les lecteurs ne bloquent jamais les \'ecrivains
   \end{itemize}
 \end{frame}
@@ -419,12 +420,45 @@ c.commit();
       \item \texttt{READ COMMITTED} : T1 \'ecrit 80 et \textbf{\'ecrase} le retrait de T2 \hfill \alert{mise \`a jour perdue}
       \item \texttt{REPEATABLE READ} : la ligne a chang\'e depuis la lecture de T1, PostgreSQL \textbf{refuse} son \texttt{UPDATE} (erreur \texttt{40001})
     \end{itemize}
-    $\Rightarrow$ l'application \textbf{rejoue} T1 : elle relit 70 (100 $-$ 30) et \'ecrit 70 $-$ 20 = 50, le bon r\'esultat
+    $\Rightarrow$ conflit \textbf{d\'etect\'e}, pas \'evit\'e : l'application doit \textbf{rejouer} T1 (relit 70, \'ecrit 50)
   \end{block}
 \end{frame}
 
 
 \subsection{\'Eviter les conflits}
+
+\begin{frame}{D\'etecter un conflit ou l'emp\^echer}
+  \noindent{\small Les niveaux d'isolation et les verrous ne font pas la m\^eme chose :}
+  \vspace{1mm}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{alertblock}{Niveaux d'isolation : d\'etecter}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{REPEATABLE READ}, \texttt{SERIALIZABLE}
+          \item Les transactions avancent \textbf{en parall\`ele} ; le SGBD v\'erifie au moment d'\'ecrire ou du \texttt{COMMIT}
+          \item S'il voit un conflit, il \textbf{refuse} l'une des transactions : erreur \texttt{40001}, transaction annul\'ee
+          \item Le conflit n'est \textbf{pas \'evit\'e} : l'application doit traiter l'erreur (message ou rejeu)
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{exampleblock}{Verrous : emp\^echer}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{SELECT \ldots{} FOR UPDATE}, ou le verrou pos\'e par \texttt{UPDATE}
+          \item La 2\textsuperscript{e} transaction \textbf{attend} la fin de la 1\textsuperscript{re} : son thread Java reste
+            \textbf{bloqu\'e} dans \texttt{executeQuery()}
+          \item Elle reprend ensuite sur la valeur \textbf{\`a jour} : pas de conflit, pas d'erreur
+          \item Le prix : de l'attente, et un risque d'interblocage
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  {\small Les deux guichets : en \texttt{REPEATABLE READ}, T1 est \textbf{refus\'ee} puis rejou\'ee $\to$ 50 ;
+  avec \texttt{FOR UPDATE}, T2 \textbf{attend} $\to$ 50 du premier coup.}
+\end{frame}
 
 \begin{frame}{\'Eviter la mise \`a jour perdue : trois approches}
   Le probl\`eme des deux guichets vient d'une \textbf{fen\^etre} entre la lecture du solde et son \'ecriture :
@@ -440,13 +474,13 @@ c.commit();
   \begin{datacard}
     \small
     \renewcommand{\arraystretch}{1.05}
-    \begin{tabular}{@{}p{3.4cm}p{9.0cm}@{}}
+    \begin{tabular}{@{}p{3.0cm}p{7.9cm}p{1.5cm}@{}}
       \toprule
-      \textbf{Approche} & \textbf{Id\'ee}\\
+      \textbf{Approche} & \textbf{Id\'ee} & \textbf{Conflit}\\
       \midrule
-      1. Calcul en SQL & \textbf{supprimer} la fen\^etre : une seule requ\^ete lit et \'ecrit (\texttt{solde = solde - ?})\\
-      2. Verrou pessimiste & \textbf{fermer} la fen\^etre aux autres : on verrouille la ligne d\`es la lecture\\
-      3. Verrou optimiste & \textbf{surveiller} la fen\^etre : \`a l'\'ecriture, on v\'erifie que personne n'a modifi\'e la ligne\\
+      1. Calcul en SQL & \textbf{supprimer} la fen\^etre : une seule requ\^ete lit et \'ecrit (\texttt{solde = solde - ?}) & emp\^ech\'e\\
+      2. Verrou pessimiste & \textbf{fermer} la fen\^etre aux autres : on verrouille la ligne d\`es la lecture & emp\^ech\'e\\
+      3. Verrou optimiste & \textbf{surveiller} la fen\^etre : \`a l'\'ecriture, on v\'erifie que personne n'a modifi\'e la ligne & \textcolor{qaaccent2}{d\'etect\'e}\\
       \bottomrule
     \end{tabular}
   \end{datacard}
@@ -595,14 +629,14 @@ UPDATE Compte SET solde = ?, version = version + 1
 \begin{frame}{Quelle solution choisir ?}
   \begin{datacard}
     \small
-    \begin{tabular}{@{}p{3.6cm}p{4.4cm}p{4.4cm}@{}}
+    \begin{tabular}{@{}p{2.9cm}p{1.5cm}p{4.2cm}p{3.9cm}@{}}
       \toprule
-      \textbf{Approche} & \textbf{Quand l'utiliser} & \textbf{Prix \`a payer} \\
+      \textbf{Approche} & \textbf{Conflit} & \textbf{Quand l'utiliser} & \textbf{Prix \`a payer} \\
       \midrule
-      Calcul en SQL & mise \`a jour simple (compteur, solde) & aucun \\
-      \texttt{FOR UPDATE} & logique complexe, conflits fr\'equents & attente, risque d'interblocage \\
-      Version (optimiste) & conflits rares, interaction longue & g\'erer l'\'echec (message, rejeu) \\
-      \texttt{REPEATABLE READ}/ \texttt{SERIALIZABLE} & r\`egles portant sur plusieurs lignes & rejouer sur SQLState \texttt{40001} \\
+      Calcul en SQL & emp\^ech\'e & mise \`a jour simple (compteur, solde) & aucun \\
+      \texttt{FOR UPDATE} & emp\^ech\'e & logique complexe, conflits fr\'equents & attente, risque\newline d'interblocage \\
+      Version (optimiste) & \textcolor{qaaccent2}{d\'etect\'e} & conflits rares, interaction longue & g\'erer l'\'echec (message, rejeu) \\
+      \texttt{REPEATABLE READ}/ \texttt{SERIALIZABLE} & \textcolor{qaaccent2}{d\'etect\'e} & r\`egles portant sur plusieurs lignes & rejouer sur SQLState \texttt{40001} \\
       \bottomrule
     \end{tabular}
   \end{datacard}
