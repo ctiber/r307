@@ -45,9 +45,13 @@
       \begin{block}{Lire une table (parcours)}
         \scriptsize
         \textbf{Seq Scan} : lit \textbf{toute} la table, ligne par ligne, et garde celles qui conviennent\\[0.6ex]
-        \textbf{Index Scan} : cherche dans l'\textbf{index} les lignes qui conviennent, puis va lire chacune dans la table\\[0.6ex]
-        \textbf{Bitmap Scan} : rep\`ere d'abord dans l'index \textbf{toutes} les lignes qui conviennent, puis lit la table
-        dans l'ordre o\`u elles sont rang\'ees ; efficace pour quelques dizaines \`a milliers de lignes. Dans un plan : \textit{Bitmap Index Scan} puis \textit{Bitmap Heap Scan}
+        \textbf{Index Scan} : parcourt l'index et, pour \textbf{chaque} ligne trouv\'ee, va \textbf{aussit\^ot} la lire dans la table
+        (aller-retour index $\leftrightarrow$ table, une m\^eme page peut \^etre lue plusieurs fois) ; pour \textbf{tr\`es peu} de lignes\\[0.6ex]
+        \textbf{Bitmap Scan} : en \textbf{deux temps} : (1) note dans l'index \textbf{toutes} les pages qui contiennent des lignes utiles ;
+        (2) lit ces pages dans l'ordre du disque, chacune \textbf{une seule fois} ; pour quelques dizaines \`a milliers de lignes.
+        Dans un plan : (1) \textit{Bitmap Index Scan}, (2) \textit{Bitmap Heap Scan}\\[0.6ex]
+        {\color{qamuted}Comme l'index d'un livre : aller \`a chaque page cit\'ee d\`es qu'on la lit (Index Scan),
+        ou noter toutes les pages puis les lire dans l'ordre (Bitmap Scan).}
       \end{block}
     \end{column}
     \begin{column}{0.49\textwidth}
@@ -57,12 +61,12 @@
         \textbf{Hash Join} : range la plus petite table dans une table de hachage, puis parcourt l'autre ; pour les grands volumes\\[0.6ex]
         \textbf{Merge Join} : trie A et B sur la cl\'e de jointure puis les fusionne ; int\'eressant si elles sont d\'ej\`a tri\'ees
       \end{block}
+      \vspace{1mm}
+      {\small Exemple : la somme des op\'erations d'un client (\texttt{Compte} $\bowtie$ \texttt{Operation}, 1 million d'op\'erations)
+      se fait par \textbf{Hash Join} sans index (87 ms), par \textbf{Nested Loop} une fois les index cr\'e\'es (0,06 ms).}
     \end{column}
   \end{columns}
   \vspace{2mm}
-  {\small Exemple : la somme des op\'erations d'un client (\texttt{Compte} $\bowtie$ \texttt{Operation}, 1 million d'op\'erations)
-  se fait par \textbf{Hash Join} sans index (87 ms), par \textbf{Nested Loop} une fois les index cr\'e\'es (0,06 ms).}
-  \par\vspace{1mm}
   {\scriptsize\color{qamuted} Mesures : PostgreSQL 16 dans Docker (r\'eglages par d\'efaut), portable Intel Core Ultra 7, 32 Go, SSD ;
   donn\'ees du TP3 (\texttt{generer\_donnees.sql} : 100\,000 clients, 200\,000 comptes, 1 million d'op\'erations), sans parall\'elisme.}
 \end{frame}
@@ -75,7 +79,7 @@
         des statistiques (nombre de lignes, valeurs distinctes, valeurs fr\'equentes\ldots)
       \item L'optimiseur s'en sert pour \textbf{estimer} le nombre de lignes de chaque \'etape, donc pour choisir le plan
       \item PostgreSQL la lance tout seul (\textit{autovacuum}) quand une table a beaucoup chang\'e, mais avec du retard :
-        apr\`es un gros chargement, on la lance \textbf{\`a la main} (c'est la derni\`ere ligne du script du TP)
+        apr\`es un gros chargement, on la lance \textbf{\`a la main}
       \item Statistiques absentes ou p\'erim\'ees $\Rightarrow$ estimations fausses $\Rightarrow$ \alert{mauvais plan}
     \end{itemize}
   \end{block}
@@ -122,37 +126,39 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
 
 \begin{frame}{Un index B-tree}
   \begin{columns}[c]
-    \begin{column}{0.55\textwidth}
+    \begin{column}{0.56\textwidth}
       \begin{center}
-      \begin{tikzpicture}[scale=1.1, transform shape, lbl/.style={font=\tiny, text=qamuted, fill=qabg, inner sep=1pt}]
+      \begin{tikzpicture}[scale=1.0, transform shape, leaf/.append style={font=\tiny\ttfamily, inner xsep=2pt}, lbl/.style={font=\tiny, text=qamuted, fill=qabg, inner sep=1pt}]
         % racine : valeurs de separation
         \node[bnode] (root) at (0,0) {2000 | 4000};
         \node[font=\tiny, text=qaaccent, anchor=west] at (1.0,0) {racine};
         % feuilles : valeurs de numCompte presentes dans la table
-        \node[leaf] (f1) at (-2.3,-1.3) {500 | 1200};
-        \node[leaf] (f2) at (0,-1.3) {2500 | 3100};
-        \node[leaf] (f3) at (2.3,-1.3) {4242 | 4800};
+        \node[leaf] (f1) at (-2.45,-1.3) {12 \ldots{} 500 \ldots{} 1200};
+        \node[leaf] (f2) at (0,-1.3) {2010 \ldots{} 2500 \ldots{} 3100};
+        \node[leaf] (f3) at (2.45,-1.3) {4003 \ldots{} 4242 \ldots{} 4800};
         \draw[qamuted] (root.south) -- node[lbl, pos=0.55] {$<$ 2000} (f1.north);
         \draw[qamuted] (root.south) -- node[lbl, pos=0.55] {2000 \`a 3999} (f2.north);
         \draw[qaaccent2, thick] (root.south) -- node[lbl, pos=0.55] {$\geq$ 4000} (f3.north);
         \draw[<->, qaline, dashed] (f1.east) -- (f2.west);
         \draw[<->, qaline, dashed] (f2.east) -- (f3.west);
-        \node[font=\tiny, text=qaaccent2, anchor=north] at (0,-1.62) {feuilles};
+        \node[font=\tiny, text=qaaccent2, anchor=north, fill=qabg, inner sep=1pt] at (-1.2,-1.62)
+          {feuilles : 1 feuille = 1 page, quelques centaines de valeurs tri\'ees};
         % table : lignes dans le desordre
         \foreach \v/\x in {2500/-2.4, 4800/-1.2, 4242/0, 500/1.2, 1200/2.4}
           \node[row] (r\v) at (\x,-2.6) {\v\,\ldots};
-        \draw[-Latex, qaaccent2, thick] ([xshift=-0.35cm]f3.south) -- (r4242.north east);
+        \draw[-Latex, qaaccent2, thick] ([xshift=0.05cm]f3.south) -- (r4242.north east);
         \node[font=\tiny, text=qamuted] at (0,-3.05) {table : lignes rang\'ees dans le d\'esordre};
       \end{tikzpicture}
       \end{center}
     \end{column}
     \begin{column}{0.42\textwidth}
-      \small
+      \footnotesize
       \begin{itemize}
         \item Index sur \texttt{numCompte}, \textbf{tri\'e} sur ses valeurs (type par d\'efaut de \texttt{CREATE INDEX})
         \item \textbf{Racine} : valeurs de s\'eparation ; chaque trait m\`ene \`a un intervalle
-        \item \textbf{Feuilles} : les valeurs, chacune avec l'\textbf{adresse} de sa ligne ; reli\'ees entre elles pour \texttt{BETWEEN}
-        \item Chercher 4242 : $4242 \geq 4000$ $\rightarrow$ feuille de droite $\rightarrow$ ligne
+        \item \textbf{Feuilles} : \textbf{toutes} les valeurs, chacune avec l'\textbf{adresse} de sa ligne ; reli\'ees entre elles pour \texttt{BETWEEN}
+        \item Chercher 4242 : $4242 \geq 4000$ $\rightarrow$ feuille de droite, \textbf{dichotomie} dans la feuille $\rightarrow$ ligne
+          (4300 absent de la feuille : r\'esultat vide)
         \item Arbre \textbf{\'equilibr\'e} : recherche en $O(\log n)$ au lieu de $O(n)$
         \item Sert pour \texttt{=}, \texttt{<}, \texttt{>}, \texttt{BETWEEN}, \texttt{ORDER BY}, jointures
       \end{itemize}
