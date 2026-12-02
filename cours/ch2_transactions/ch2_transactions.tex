@@ -324,8 +324,8 @@ Dotenv.configure()
   \end{center}
   \begin{itemize}\small
     \item T1 a autoris\'e le retrait sur un solde de 150 qui \textbf{n'a jamais exist\'e}
-    \item \textbf{Impossible dans PostgreSQL} : T1 lirait 100, la derni\`ere valeur valid\'ee ; possible dans MySQL
-      ou SQL Server en \texttt{READ UNCOMMITTED}
+    \item \textbf{Impossible dans PostgreSQL} : T1 lirait 100, la derni\`ere valeur valid\'ee ; possible dans
+      d'autres SGBD (MySQL, SQL Server) selon leur r\'eglage
   \end{itemize}
 \end{frame}
 
@@ -350,8 +350,8 @@ Dotenv.configure()
   \end{center}
   \begin{itemize}\small
     \item T1 a d\'ecid\'e sur 100 et agit sur 70 : sa v\'erification \textbf{ne vaut plus}
-    \item \texttt{REPEATABLE READ} : T1 relit 100 (sa photo) et son \texttt{UPDATE} est refus\'e (\texttt{40001}) ;
-      avec \texttt{FOR UPDATE} d\`es la 1\textsuperscript{re} lecture, T2 attend
+    \item Pas une lecture sale : 70 est une valeur \textbf{valid\'ee} ; le probl\`eme est que T1 voit \textbf{deux \'etats}
+      de la m\^eme ligne pendant sa transaction
   \end{itemize}
 \end{frame}
 
@@ -361,19 +361,20 @@ Dotenv.configure()
   \begin{tikzpicture}[yscale=0.85]
     \node[font=\small\bfseries, text=qaaccent] at (0,0) {T1 : relev\'e du compte 1};
     \node[font=\small\bfseries, text=qaaccent2] at (7.8,0) {T2 : d\'ep\^ot sur le compte 1};
-    \node[db] at (4.0,0) {3 op\'erations};
-    \node[tx]  at (0,-0.8) {SELECT * FROM Operation\\WHERE numCompte = 1 $\to$ 3 lignes};
-    \node[txb] at (7.8,-1.6) {INSERT INTO Operation \ldots};
+    \node[db] at (4.0,0) {10, 20, 30};
+    \node[tx]  at (0,-0.8) {SELECT * FROM Operation\\WHERE numCompte = 1 $\to$ 10, 20, 30};
+    \node[tx, dashed, draw=qamuted, text=qamuted, font=\scriptsize] at (0,-1.95) {\'ecrit les 3 lignes dans le relev\'e (PDF)};
+    \node[txb] at (7.8,-1.6) {INSERT INTO Operation \ldots{} (50)};
     \node[txb] at (7.8,-2.3) {COMMIT};
-    \node[db]  at (4.0,-2.3) {4 op\'erations};
-    \node[tx]  at (0,-3.1) {SELECT SUM(montant) \ldots\\WHERE numCompte = 1 $\to$ 4 lignes};
-    \node[db, draw=qaaccent2, text=qaaccent2, align=center] at (4.6,-4.0) {\textbf{3 lignes affich\'ees, total sur 4}};
+    \node[db]  at (4.0,-2.3) {10, 20, 30, 50};
+    \node[tx]  at (0,-3.1) {SELECT SUM(montant) \ldots\\WHERE numCompte = 1 $\to$ 110};
+    \node[db, draw=qaaccent2, text=qaaccent2, align=center] at (4.6,-4.0) {relev\'e : lignes 10 + 20 + 30, \textbf{total affich\'e 110}};
     \draw[timeline] (-2.4,-0.4) -- node[left, font=\scriptsize, text=qamuted, rotate=90, anchor=south] {temps} (-2.4,-4.3);
   \end{tikzpicture}
   \end{center}
   \begin{itemize}\small
-    \item Aucune ligne lue n'a chang\'e : une ligne est \textbf{apparue} ; verrouiller les 3 lignes lues n'aurait rien emp\^ech\'e
-    \item PostgreSQL en \texttt{REPEATABLE READ} : T1 lit sa photo, elle voit 3 lignes dans les deux requ\^etes
+    \item Le relev\'e est incoh\'erent : les lignes affich\'ees font 60, le total en compte une 4\textsuperscript{e} (le \og fant\^ome \fg{})
+    \item Diff\'erence avec l'anomalie 2 : aucune ligne lue n'a chang\'e, une ligne est \textbf{apparue}
   \end{itemize}
 \end{frame}
 
@@ -385,7 +386,7 @@ Dotenv.configure()
       \textbf{Niveau} & \textbf{Lect. sale} & \textbf{Non r\'ep\'etable} & \textbf{Fant\^ome} & \textbf{M\`aj perdue} \\
       \midrule
       \texttt{READ UNCOMMITTED} & possible$^{*}$ & possible & possible & possible \\
-      \texttt{READ COMMITTED} (d\'efaut PG) & --- & possible & possible & \alert{possible} \\
+      \texttt{READ COMMITTED} (d\'efaut PG) & --- & possible & possible & possible \\
       \texttt{REPEATABLE READ} & --- & --- & possible$^{*}$ & d\'etect\'ee \\
       \texttt{SERIALIZABLE} & --- & --- & --- & d\'etect\'ee \\
       \bottomrule
