@@ -438,7 +438,7 @@ Dotenv.configure()
 \end{frame}
 
 \begin{frame}{Que garantit chaque niveau ? {\normalsize\mdseries -- \texttt{SERIALIZABLE} d\'etecte aussi le \textit{write skew}}}
-  \noindent{\small R\`egle : un compte peut \^etre \`a d\'ecouvert, mais pour un client, $A + B \geq 0$. Un \texttt{CHECK} ne peut pas
+  \noindent{\small Un client a deux \textbf{comptes} A et B. R\`egle : chacun peut \^etre \`a d\'ecouvert, mais $A + B \geq 0$. Un \texttt{CHECK} ne peut pas
   l'exprimer (il ne voit qu'une ligne) : c'est l'\textbf{application} qui la v\'erifie (\texttt{SELECT A + B}, puis \texttt{UPDATE} si OK).
   Le SGBD ne conna\^it pas la r\`egle, quel que soit le niveau.}
   \begin{center}
