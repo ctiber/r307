@@ -318,6 +318,19 @@ CREATE INDEX idx_operation_compte_hash ON Operation USING hash (numCompte);
   En pratique, le B-tree est presque aussi rapide pour \texttt{=} et sert aussi au reste : c'est lui qu'on choisit par d\'efaut.}
 \end{frame}
 
+\begin{frame}{Quels index existent d\'ej\`a ?}
+  \begin{itemize}
+    \item PostgreSQL cr\'ee \textbf{automatiquement} un index pour chaque \texttt{PRIMARY KEY} et chaque contrainte \texttt{UNIQUE}
+    \item Il \alert{ne cr\'ee pas} d'index sur les \textbf{cl\'es \'etrang\`eres} :
+      \begin{itemize}
+        \item jointures et recherches \og les op\'erations du compte X \fg{} : parcours complet
+        \item \texttt{DELETE}/\texttt{UPDATE} sur la table r\'ef\'erenc\'ee : pour chaque ligne supprim\'ee, la base v\'erifie la table fille\ldots{} en la parcourant enti\`erement
+      \end{itemize}
+    \item[$\Rightarrow$] R\`egle pratique : \textbf{indexer les colonnes de cl\'e \'etrang\`ere} utilis\'ees dans les jointures
+    \item Lister les index : \texttt{\textbackslash di} dans \texttt{psql}, ou la vue \texttt{pg\_indexes}
+  \end{itemize}
+\end{frame}
+
 \begin{frame}[fragile]{Cr\'eer un index et mesurer}
 \begin{lstlisting}[language=SQL]
 CREATE INDEX idx_operation_compte ON Operation(numCompte);
@@ -347,55 +360,79 @@ CREATE INDEX idx_compte_client    ON Compte(numClient);
   {\color{qamuted}Mesures : PostgreSQL 16, Docker, donn\'ees du TP3, sans parall\'elisme.}}
 \end{frame}
 
-\begin{frame}{Quels index existent d\'ej\`a ?}
-  \begin{itemize}
-    \item PostgreSQL cr\'ee \textbf{automatiquement} un index pour chaque \texttt{PRIMARY KEY} et chaque contrainte \texttt{UNIQUE}
-    \item Il \alert{ne cr\'ee pas} d'index sur les \textbf{cl\'es \'etrang\`eres} :
-      \begin{itemize}
-        \item jointures et recherches \og les op\'erations du compte X \fg{} : parcours complet
-        \item \texttt{DELETE}/\texttt{UPDATE} sur la table r\'ef\'erenc\'ee : pour chaque ligne supprim\'ee, la base v\'erifie la table fille\ldots{} en la parcourant enti\`erement
-      \end{itemize}
-    \item[$\Rightarrow$] R\`egle pratique : \textbf{indexer les colonnes de cl\'e \'etrang\`ere} utilis\'ees dans les jointures
-    \item Lister les index : \texttt{\textbackslash di} dans \texttt{psql}, ou la vue \texttt{pg\_indexes}
-  \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Quand l'index n'est pas utilis\'e}
+\begin{frame}[fragile]{Quand l'index n'est pas utilis\'e (1/2)}
   \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \textbf{Fonction appliqu\'ee \`a la colonne}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{1. Fonction appliqu\'ee \`a la colonne}
+        \footnotesize
+        \textbf{Besoin} : trouver un client quelle que soit la casse (Dupont, DUPONT, dupont).\\
+        \textbf{Probl\`eme} : l'index sur \texttt{nomClient} range \og Dupont \fg{}, pas \og dupont \fg{} :
+        il ne sait pas chercher \texttt{lower(nomClient)} $\Rightarrow$ Seq Scan.
 \begin{lstlisting}[language=SQL]
--- trouve Dupont, DUPONT, dupont
--- (index sur nomClient ignore) :
 WHERE lower(nomClient) = 'dupont'
--- solution : index sur l'expression
+\end{lstlisting}
+        \textbf{Solution} : indexer l'\textbf{expression} elle-m\^eme.
+\begin{lstlisting}[language=SQL]
 CREATE INDEX ON Client(lower(nomClient));
 \end{lstlisting}
-      \textbf{\texttt{LIKE} par pr\'efixe}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{2. Recherche par d\'ebut de mot (\texttt{LIKE})}
+        \footnotesize
+        \textbf{Besoin} : les clients dont le nom commence par \og Dup \fg{} (autocompl\'etion).\\
+        \textbf{Probl\`eme} : l'index range les noms dans l'ordre du \textbf{dictionnaire} (majuscules et accents comptent \`a peine) ;
+        dans cet ordre, les noms qui commencent par \og Dup \fg{} ne se suivent pas forc\'ement $\Rightarrow$ PostgreSQL
+        ne s'en sert pas pour \texttt{LIKE}, Seq Scan.
 \begin{lstlisting}[language=SQL]
--- ignore avec une collation fr/en :
 WHERE nomClient LIKE 'Dup%'
+\end{lstlisting}
+        \textbf{Solution} : un index tri\'e par \textbf{code de caract\`ere}.
+\begin{lstlisting}[language=SQL]
 CREATE INDEX ON Client
   (nomClient varchar_pattern_ops);
--- '%pont' : aucun B-tree ne peut aider
 \end{lstlisting}
+        {\color{qamuted}\texttt{LIKE '\%pont'} (fin du mot) : aucun B-tree ne peut aider.}
+      \end{block}
     \end{column}
-    \begin{column}{0.47\textwidth}
-      \textbf{Index composite : l'ordre compte}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Quand l'index n'est pas utilis\'e (2/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{3. Index sur deux colonnes : l'ordre compte}
+        \footnotesize
+        \textbf{Besoin} : les op\'erations d'un compte sur une p\'eriode.
 \begin{lstlisting}[language=SQL]
 CREATE INDEX ON Operation
   (numCompte, dateOperation);
--- utilise :
+\end{lstlisting}
+        Tri\'e par compte, puis par date \textbf{dans chaque compte} (comme un annuaire : nom, puis pr\'enom).
+\begin{lstlisting}[language=SQL]
+-- utilise (compte, puis date) :
 WHERE numCompte = 3 AND dateOperation > ?
 WHERE numCompte = 3
--- PAS utilise (2e colonne seule) :
+-- PAS utilise (date seule) :
 WHERE dateOperation = ?
 \end{lstlisting}
-      \textbf{Faible s\'electivit\'e}
-      \begin{itemize}
-        \item \texttt{typeOperation = 'DEPOT'} : 1 ligne sur 3
-        \item l'index aide peu (54 ms $\to$ 28 ms) ; l'optimiseur pr\'ef\`ere parfois le parcours complet
-      \end{itemize}
+        \textbf{Probl\`eme} : une date seule, c'est un pr\'enom seul dans l'annuaire.
+        \textbf{Solution} : la colonne toujours filtr\'ee en \textbf{premier}, ou un index \`a part.
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{4. Condition qui garde trop de lignes}
+        \footnotesize
+        \textbf{Besoin} : toutes les op\'erations de type d\'ep\^ot.
+\begin{lstlisting}[language=SQL]
+WHERE typeOperation = 'DEPOT'
+\end{lstlisting}
+        \textbf{Probl\`eme} : 1 ligne sur 4 est un d\'ep\^ot (250\,000 lignes). L'index trouve les lignes, mais il faut
+        quand m\^eme lire la plupart des pages de la table : 55 ms sans index, 27 ms avec.
+        Au-del\`a d'une certaine proportion, l'optimiseur pr\'ef\`ere le Seq Scan.\\[0.5ex]
+        \textbf{Solution} : r\'eserver les index aux conditions qui gardent \textbf{peu} de lignes
+        (un compte, un client, une date) ; une colonne avec 3 valeurs possibles est un mauvais candidat.
+      \end{block}
     \end{column}
   \end{columns}
 \end{frame}
@@ -480,10 +517,13 @@ SELECT * FROM Operation
 
 \begin{frame}{Autres r\`egles d'hygi\`ene}
   \begin{itemize}
-    \item \texttt{PreparedStatement} partout : s\'ecurit\'e (injection SQL) et r\'eutilisation du plan par le serveur
+    \item \texttt{PreparedStatement} partout : contre l'\textbf{injection SQL} ; en bonus, une requ\^ete ex\'ecut\'ee plusieurs fois
+      n'est analys\'ee et planifi\'ee qu'\textbf{une fois} par le serveur
     \item S\'electionner \textbf{les colonnes utiles} plut\^ot que \texttt{SELECT *}
     \item Filtrer, trier, agr\'eger \textbf{en SQL} plut\^ot qu'en Java (ne pas rapatrier 1 M de lignes pour en compter 10)
-    \item \'Eviter les requ\^etes dans une boucle : le probl\`eme \og \textbf{N+1} \fg{} (on le retrouvera avec JPA : TP4 et chapitre 6)
+    \item \'Eviter les requ\^etes dans une boucle (probl\`eme \og \textbf{N+1} \fg{}) : 1 requ\^ete pour les N comptes, puis 1 par compte
+      pour ses op\'erations, soit N + 1 allers-retours ; une seule requ\^ete avec \texttt{JOIN} suffit
+      (on le retrouvera avec JPA : TP4 et chapitre 6)
     \item R\'eutiliser les connexions : \textbf{pool} (HikariCP)
     \item Mesurer avant d'optimiser : \texttt{EXPLAIN ANALYZE}, \texttt{System.nanoTime()}, \texttt{pg\_stat\_statements}
   \end{itemize}
