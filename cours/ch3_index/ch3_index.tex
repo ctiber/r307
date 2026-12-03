@@ -40,38 +40,26 @@
 \end{frame}
 
 \begin{frame}{Les briques d'un plan d'ex\'ecution}
-  \begin{columns}[T]
-    \begin{column}{0.49\textwidth}
-      \begin{block}{Lire une table (parcours)}
-        \scriptsize
-        \textbf{Seq Scan} : lit \textbf{toute} la table, ligne par ligne, et garde celles qui conviennent\\[0.6ex]
-        \textbf{Index Scan} : parcourt l'index et, pour \textbf{chaque} ligne trouv\'ee, va \textbf{aussit\^ot} la lire dans la table
-        (aller-retour index $\leftrightarrow$ table, une m\^eme page peut \^etre lue plusieurs fois) ; pour \textbf{tr\`es peu} de lignes\\[0.6ex]
-        \textbf{Bitmap Scan} : en \textbf{deux temps} : (1) note dans l'index \textbf{toutes} les pages qui contiennent des lignes utiles ;
-        (2) lit ces pages dans l'ordre du disque, chacune \textbf{une seule fois} ; pour quelques dizaines \`a milliers de lignes.
-        Dans un plan : (1) \textit{Bitmap Index Scan}, (2) \textit{Bitmap Heap Scan}\\[0.6ex]
-        {\color{qamuted}Comme l'index d'un livre : aller \`a chaque page cit\'ee d\`es qu'on la lit (Index Scan),
-        ou noter toutes les pages puis les lire dans l'ordre (Bitmap Scan).}
-      \end{block}
-    \end{column}
-    \begin{column}{0.49\textwidth}
-      \begin{block}{Joindre deux tables A et B}
-        \scriptsize
-        \textbf{Nested Loop} : pour chaque ligne de A, cherche les lignes de B correspondantes ; rapide si A est petite et B index\'ee\\[0.6ex]
-        \textbf{Hash Join} : range la plus petite table dans une table de hachage, puis parcourt l'autre ; pour les grands volumes\\[0.6ex]
-        \textbf{Merge Join} : trie A et B sur la cl\'e de jointure puis les fusionne ; int\'eressant si elles sont d\'ej\`a tri\'ees
-      \end{block}
-      \vspace{1mm}
-      {\small Exemple : la somme des op\'erations d'un client (\texttt{Compte} $\bowtie$ \texttt{Operation}, 1 million d'op\'erations)
-      se fait par \textbf{Hash Join} sans index (87 ms), par \textbf{Nested Loop} une fois les index cr\'e\'es (0,06 ms).}
-    \end{column}
-  \end{columns}
+  Un plan combine deux sortes d'op\'erations : \textbf{lire} les tables, puis les \textbf{joindre}.
   \vspace{2mm}
-  {\scriptsize\color{qamuted} Mesures : PostgreSQL 16 dans Docker (r\'eglages par d\'efaut), portable Intel Core Ultra 7, 32 Go, SSD ;
-  donn\'ees du TP3 (\texttt{generer\_donnees.sql} : 100\,000 clients, 200\,000 comptes, 1 million d'op\'erations), sans parall\'elisme.}
+  \begin{block}{Lire une table}
+    \textbf{Seq Scan} (parcours s\'equentiel) : lit \textbf{toute} la table, ligne par ligne, et garde les lignes qui conviennent.\\[0.5ex]
+    {\small\color{qamuted}Sans index, c'est le seul moyen. Un index permet d'autres parcours (section 2).}
+  \end{block}
+  \begin{block}{Joindre deux tables A et B}
+    \small
+    \textbf{Nested Loop} : pour chaque ligne de A, cherche les lignes correspondantes dans B ; efficace si A est petite\\[0.5ex]
+    \textbf{Hash Join} : (1) range les lignes de la plus petite table dans des \textbf{cases} num\'erot\'ees, selon une fonction
+    de la cl\'e de jointure ; (2) lit l'autre table une fois et, pour chaque ligne, va directement \`a la bonne case ;
+    pour les grands volumes, sans index\\[0.5ex]
+    \textbf{Merge Join} : trie A et B sur la cl\'e de jointure, puis les fusionne
+  \end{block}
 \end{frame}
 
-\begin{frame}[fragile]{Deux usages du mot \texttt{ANALYZE}}
+\begin{frame}[fragile]{Choisir les briques, puis voir le plan choisi}
+  \noindent{\small Pour assembler ces briques, l'optimiseur a besoin de \textbf{statistiques} ; pour voir son choix, on utilise
+  \texttt{EXPLAIN}. Le mot \texttt{ANALYZE} sert dans les deux cas, avec deux sens diff\'erents.}
+  \vspace{1mm}
   \begin{block}{La commande \texttt{ANALYZE} : calculer les statistiques}
     \footnotesize
     \begin{itemize}
@@ -96,24 +84,25 @@
 \end{frame}
 
 \begin{frame}[fragile]{Lire un plan : \texttt{EXPLAIN ANALYZE}}
-  \noindent{\small Table \texttt{Operation} : 1 million de lignes, aucun index sur \texttt{numCompte}.}
+  \noindent{\small Une requ\^ete est lente ? On demande son \textbf{plan} \`a PostgreSQL (dans \texttt{psql}, DBeaver\ldots).
+  Table \texttt{Operation} : 1 million de lignes, aucun index sur \texttt{numCompte}.}
 \begin{lstlisting}[style=plan]
+-- commande :
 EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
-
+-- reponse de PostgreSQL :
  Seq Scan on operation  (cost=0.00..19853.00 rows=6 width=25) (actual time=7.758..35.809 rows=2 loops=1)
    Filter: (numcompte = 4242)
    Rows Removed by Filter: 999998
- Planning Time: 0.068 ms
  Execution Time: 35.831 ms
 \end{lstlisting}
   \begin{datacard}
     \scriptsize
-    \renewcommand{\arraystretch}{1.1}
+    \renewcommand{\arraystretch}{1.0}
     \begin{tabular}{@{}p{3.6cm}p{8.9cm}@{}}
       \texttt{Seq Scan on operation} & le parcours choisi : toute la table \texttt{Operation} est lue\\
       \texttt{cost=0.00..19853.00} & co\^ut \textbf{estim\'e} (d\'ebut..fin), compt\'e en lectures de page, \textbf{pas en ms} : sert \`a comparer les plans entre eux\\
       \texttt{rows=6} / \texttt{actual \ldots{} rows=2} & lignes \textbf{estim\'ees} par l'optimiseur / lignes \textbf{r\'eellement} obtenues\\
-      \texttt{Rows Removed by Filter} & lignes lues puis jet\'ees : ici \alert{1 million de lignes lues pour en garder 2}\\
+      \texttt{Rows Removed by Filter} & lignes \'ecart\'ees par le \texttt{WHERE} : \alert{1 million de lignes lues pour en garder 2}\\
       \texttt{Execution Time} & dur\'ee r\'eelle d'ex\'ecution\\
     \end{tabular}
   \end{datacard}
@@ -124,6 +113,47 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
 % ================================================================
 \section{Les index}
 
+\begin{frame}[fragile]{Qu'est-ce qu'un index ?}
+  \begin{columns}[c]
+    \begin{column}{0.52\textwidth}
+      \small
+      \begin{itemize}
+        \item Une structure \textbf{\`a part}, rang\'ee \`a c\^ot\'e de la table : pour chaque valeur d'une colonne,
+          l'\textbf{adresse} des lignes qui la contiennent, \textbf{tri\'ees} par valeur
+        \item Comme l'index \`a la fin d'un livre : mot $\to$ num\'eros de page. Sans index, il faut lire tout le livre (Seq Scan)
+        \item Cr\'e\'e sur une ou plusieurs colonnes :\\
+          \texttt{CREATE INDEX idx\_operation\_compte}\\\texttt{\ \ ON Operation(numCompte);}
+        \item \textbf{Transparent} : les requ\^etes ne changent pas, l'optimiseur d\'ecide de s'en servir ;
+          le SGBD le tient \`a jour \`a chaque \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[ent/.style={rectangle, draw=qaaccent2, fill=qapanel, text=qatext, minimum width=1.3cm,
+          minimum height=0.45cm, font=\scriptsize\ttfamily},
+          lig/.style={rectangle, draw=qaline, fill=qapanelalt, text=qamuted, minimum width=2.2cm,
+          minimum height=0.45cm, font=\scriptsize\ttfamily}]
+        \node[font=\scriptsize\bfseries, text=qaaccent2] at (0,0.6) {index (numCompte)};
+        \node[font=\scriptsize\bfseries, text=qamuted] at (3.0,0.6) {table Operation};
+        \foreach \v/\y in {500/0, 1200/-0.6, 2500/-1.2, 4242/-1.8, 4800/-2.4}
+          \node[ent] (i\v) at (0,\y) {\v};
+        \foreach \v/\y in {4242/0, 500/-0.6, 4800/-1.2, 1200/-1.8, 2500/-2.4}
+          \node[lig] (l\v) at (3.0,\y) {\v\ \ldots};
+        \foreach \v in {500, 1200, 2500, 4242, 4800}
+          \draw[-Latex, qamuted] (i\v.east) -- (l\v.west);
+        \node[lig] (l4242b) at (3.0,-3.0) {4242 \ldots};
+        \draw[-Latex, qaaccent2, thick] (i4242.east) -- (l4242.west);
+        \draw[-Latex, qaaccent2, thick] (i4242.east) -- (l4242b.west);
+        \node[font=\tiny, text=qaaccent2, align=center] at (0,-3.0) {tri\'e ; 4242 m\`ene\\aux 2 op\'erations du compte};
+        \node[font=\tiny, text=qamuted] at (3.0,-3.5) {dans le d\'esordre};
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  {\small Diapo suivante : comment l'index est organis\'e pour trouver une valeur vite (\textbf{B-tree}).}
+\end{frame}
+
 \begin{frame}{Un index B-tree}
   \begin{columns}[c]
     \begin{column}{0.56\textwidth}
@@ -132,22 +162,31 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
         % racine : valeurs de separation
         \node[bnode] (root) at (0,0) {2000 | 4000};
         \node[font=\tiny, text=qaaccent, anchor=west] at (1.0,0) {racine};
-        % feuilles : valeurs de numCompte presentes dans la table
-        \node[leaf] (f1) at (-2.45,-1.3) {12 \ldots{} 500 \ldots{} 1200};
-        \node[leaf] (f2) at (0,-1.3) {2010 \ldots{} 2500 \ldots{} 3100};
-        \node[leaf] (f3) at (2.45,-1.3) {4003 \ldots{} 4242 \ldots{} 4800};
-        \draw[qamuted] (root.south) -- node[lbl, pos=0.55] {$<$ 2000} (f1.north);
-        \draw[qamuted] (root.south) -- node[lbl, pos=0.55] {2000 \`a 3999} (f2.north);
-        \draw[qaaccent2, thick] (root.south) -- node[lbl, pos=0.55] {$\geq$ 4000} (f3.north);
+        % niveau intermediaire
+        \node[bnode, font=\tiny\ttfamily] (n1) at (-2.45,-1.1) {700 | 1400};
+        \node[bnode, font=\tiny\ttfamily] (n2) at (0,-1.1) {2600 | 3300};
+        \node[bnode, font=\tiny\ttfamily] (n3) at (2.45,-1.1) {4100 | 4500};
+        \draw[qamuted] (root.south) -- node[lbl, pos=0.5] {$<$ 2000} (n1.north);
+        \draw[qamuted] (root.south) -- node[lbl, pos=0.5] {2000 \`a 3999} (n2.north);
+        \draw[qaaccent2, thick] (root.south) -- node[lbl, pos=0.5] {$\geq$ 4000} (n3.north);
+        \node[font=\tiny, text=qaaccent, anchor=north] at (-1.2,-1.38) {niveau interm\'ediaire};
+        \draw[qamuted, dashed] (n1.south) -- ++(0,-0.35) node[below, font=\small, text=qamuted, inner sep=1pt] {\ldots};
+        \draw[qamuted, dashed] (n2.south) -- ++(0,-0.35) node[below, font=\small, text=qamuted, inner sep=1pt] {\ldots};
+        % feuilles sous n3
+        \node[leaf] (f1) at (0.05,-2.3) {4003\ldots4099};
+        \node[leaf] (f2) at (1.95,-2.3) {4100\ldots4242\ldots4499};
+        \node[leaf] (f3) at (3.65,-2.3) {4500\ldots4800};
+        \draw[qamuted] (n3.south) -- (f1.north);
+        \draw[qaaccent2, thick] (n3.south) -- node[lbl, pos=0.62, anchor=east, xshift=-2pt] {4100 \`a 4499} (f2.north);
+        \draw[qamuted] (n3.south) -- (f3.north);
         \draw[<->, qaline, dashed] (f1.east) -- (f2.west);
         \draw[<->, qaline, dashed] (f2.east) -- (f3.west);
-        \node[font=\tiny, text=qaaccent2, anchor=north, fill=qabg, inner sep=1pt] at (-1.2,-1.62)
-          {feuilles : 1 feuille = 1 page, quelques centaines de valeurs tri\'ees};
+        \node[font=\tiny, text=qaaccent2, anchor=east, align=right] at (-0.9,-2.3) {feuilles : 1 page,\\des centaines de valeurs};
         % table : lignes dans le desordre
         \foreach \v/\x in {2500/-2.4, 4800/-1.2, 4242/0, 500/1.2, 1200/2.4}
-          \node[row] (r\v) at (\x,-2.6) {\v\,\ldots};
-        \draw[-Latex, qaaccent2, thick] ([xshift=0.05cm]f3.south) -- (r4242.north east);
-        \node[font=\tiny, text=qamuted] at (0,-3.05) {table : lignes rang\'ees dans le d\'esordre};
+          \node[row] (r\v) at (\x,-3.4) {\v\,\ldots};
+        \draw[-Latex, qaaccent2, thick] (f2.south) -- (r4242.north east);
+        \node[font=\tiny, text=qamuted] at (0,-3.85) {table : lignes rang\'ees dans le d\'esordre};
       \end{tikzpicture}
       \end{center}
     \end{column}
@@ -155,15 +194,68 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
       \footnotesize
       \begin{itemize}
         \item Index sur \texttt{numCompte}, \textbf{tri\'e} sur ses valeurs (type par d\'efaut de \texttt{CREATE INDEX})
-        \item \textbf{Racine} : valeurs de s\'eparation ; chaque trait m\`ene \`a un intervalle
+        \item \textbf{Racine} et \textbf{niveau interm\'ediaire} : valeurs de s\'eparation ; chaque trait m\`ene \`a un intervalle, de plus en plus fin
         \item \textbf{Feuilles} : \textbf{toutes} les valeurs, chacune avec l'\textbf{adresse} de sa ligne ; reli\'ees entre elles pour \texttt{BETWEEN}
-        \item Chercher 4242 : $4242 \geq 4000$ $\rightarrow$ feuille de droite, \textbf{dichotomie} dans la feuille $\rightarrow$ ligne
+        \item Chercher 4242 : $\geq 4000$ $\rightarrow$ 4100 \`a 4499 $\rightarrow$ feuille, \textbf{dichotomie} dans la feuille $\rightarrow$ ligne
           (4300 absent de la feuille : r\'esultat vide)
-        \item Arbre \textbf{\'equilibr\'e} : recherche en $O(\log n)$ au lieu de $O(n)$
+        \item Arbre \textbf{\'equilibr\'e} : recherche en $O(\log n)$, $n$ = nombre de lignes (diapo suivante)
         \item Sert pour \texttt{=}, \texttt{<}, \texttt{>}, \texttt{BETWEEN}, \texttt{ORDER BY}, jointures
       \end{itemize}
     \end{column}
   \end{columns}
+\end{frame}
+
+\begin{frame}{Un index B-tree : d'o\`u vient $O(\log n)$ ?}
+  \begin{block}{Une page}
+    \small
+    Le SGBD lit le disque par \textbf{pages} : des blocs de 8 Ko, pour les tables comme pour les index.
+    La table \texttt{Operation} (1 million de lignes, environ 136 par page) occupe \textbf{7\,353 pages} :
+    un Seq Scan les lit toutes.
+  \end{block}
+  \begin{block}{Descendre dans l'arbre}
+    \small
+    \begin{itemize}
+      \item Chaque n\oe ud est une page : une entr\'ee (valeur + adresse) fait 16 octets, donc $\approx 400$ entr\'ees
+        par page de 8 Ko, et $\approx 400$ enfants (367 mesur\'e sur le TP)
+      \item Avec $d$ niveaux, l'arbre range jusqu'\`a $400^d$ valeurs :
+        $400^2 = 160\,000 < 1\,000\,000 \leq 400^3$, donc $d = 3$ niveaux
+      \item On lit \textbf{une page par niveau} : $d = \log_{400} n$, soit \textbf{3 pages} au lieu de 7\,353
+      \item Dans chaque page, une recherche par dichotomie : $\log_2 400 \approx 9$ comparaisons ;
+        au total $\log_{400} n \times \log_2 400 = \log_2 n \approx 20$ comparaisons
+    \end{itemize}
+  \end{block}
+  {\small Si la table grandit 400 fois (400 millions de lignes), il suffit d'\textbf{un niveau de plus} : 4 pages lues.}
+\end{frame}
+
+\begin{frame}{Lire une table avec un index : Index Scan ou Bitmap Scan}
+  \noindent{\small Il existe plusieurs \textbf{parcours} pour lire une table : sans index, le \textbf{Seq Scan} (section 1) ;
+  avec un index, l'\textbf{Index Scan} ou le \textbf{Bitmap Scan}, ci-dessous.}
+  \vspace{1mm}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Index Scan}
+        \small
+        Pour \textbf{chaque} valeur trouv\'ee dans l'index, va \textbf{aussit\^ot} lire sa ligne dans la table.\\[0.5ex]
+        Choisi pour \textbf{une} ligne (cl\'e primaire), ou pour \texttt{ORDER BY \ldots{} LIMIT} : les lignes sortent
+        dans l'ordre de l'index.
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Bitmap Scan}
+        \small
+        En \textbf{deux temps} : (1) note dans l'index \textbf{toutes} les pages utiles ;
+        (2) lit ces pages dans l'ordre du disque, chacune \textbf{une seule fois}.\\[0.5ex]
+        Choisi d\`es qu'il y a \textbf{plusieurs} lignes, dispers\'ees dans la table.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  \begin{itemize}\small
+    \item Comme l'index d'un livre : aller \`a chaque page cit\'ee d\`es qu'on la lit (Index Scan),
+      ou noter toutes les pages puis les lire dans l'ordre (Bitmap Scan)
+    \item Dans un plan, le Bitmap Scan appara\^it en deux lignes : \textit{Bitmap Index Scan} (1) puis \textit{Bitmap Heap Scan} (2)
+    \item C'est l'\textbf{optimiseur} qui choisit, selon le nombre de lignes estim\'e ; s'il y en a trop, il revient au Seq Scan
+  \end{itemize}
 \end{frame}
 
 \begin{frame}{Autres types d'index (PostgreSQL)}
@@ -175,7 +267,7 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
       \textbf{Type} & \textbf{Usage} \\
       \midrule
       \textbf{B-tree} & par d\'efaut : \texttt{=}, \texttt{<}, \texttt{>}, \texttt{BETWEEN}, \texttt{ORDER BY}, jointures \\
-      \textbf{Hash} & \'egalit\'e seulement \\
+      \textbf{Hash} & \'egalit\'e seulement (diapo suivante) \\
       \textbf{GIN} & recherche \`a l'int\'erieur d'une valeur : mots d'un texte, cl\'es d'un JSON, \'el\'ements d'un tableau \\
       \textbf{GiST} & donn\'ees g\'eom\'etriques, intervalles : par exemple, deux p\'eriodes se chevauchent-elles ? \\
       \textbf{BRIN} & tr\`es grandes tables rang\'ees dans l'ordre de la colonne (dates d'un journal) ; index minuscule \\
@@ -188,21 +280,58 @@ EXPLAIN ANALYZE SELECT * FROM Operation WHERE numCompte = 4242;
   \end{itemize}
 \end{frame}
 
+\begin{frame}[fragile]{Un autre type : l'index Hash}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[bk/.style={rectangle, draw=qaaccent2, fill=qapanel, text=qatext, minimum width=3.0cm,
+          minimum height=0.5cm, font=\scriptsize\ttfamily, anchor=west},
+          num/.style={font=\scriptsize\bfseries, text=qamuted, anchor=east}]
+        \node[bnode] (v) at (-1.2,0.9) {4242};
+        \node[font=\scriptsize, text=qaaccent] (h) at (1.4,0.9) {$h(4242) = 2$};
+        \draw[-Latex, qaaccent, thick] (v) -- (h);
+        \foreach \i/\c/\y in {0/{2500, 4800}/0, 1/{501}/-0.65, 2/{3102, 4242}/-1.3, 3/{1203}/-1.95}
+          \node[bk] (b\i) at (0,\y) {\c};
+        \foreach \i/\y in {0/0, 1/-0.65, 2/-1.3, 3/-1.95}
+          \node[num] at (-0.1,\y) {case \i};
+        \draw[-Latex, qaaccent2, thick] (h.east) -- (3.4,0.9) |- (b2.east);
+        \node[font=\tiny, text=qamuted] at (1.5,-2.5) {chaque valeur avec l'adresse de sa ligne};
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \small
+      \begin{itemize}
+        \item Une \textbf{fonction de hachage} $h$ calcule, \`a partir de la valeur, le num\'ero de sa \textbf{case}
+          (ici : reste de la division par 4)
+        \item Chercher 4242 : on calcule $h(4242) = 2$ et on lit \textbf{directement} la case 2 ; pas d'arbre \`a descendre
+        \item Les valeurs ne sont \textbf{pas tri\'ees} : l'index ne sert que pour \texttt{=}, jamais pour
+          \texttt{<}, \texttt{BETWEEN}, \texttt{ORDER BY}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+\begin{lstlisting}[language=SQL]
+CREATE INDEX idx_operation_compte_hash ON Operation USING hash (numCompte);
+\end{lstlisting}
+  {\small M\^eme principe que le Hash Join (diapo 4), mais rang\'e sur disque et gard\'e \`a jour.
+  En pratique, le B-tree est presque aussi rapide pour \texttt{=} et sert aussi au reste : c'est lui qu'on choisit par d\'efaut.}
+\end{frame}
+
 \begin{frame}[fragile]{Cr\'eer un index et mesurer}
 \begin{lstlisting}[language=SQL]
 CREATE INDEX idx_operation_compte ON Operation(numCompte);
+CREATE INDEX idx_compte_client    ON Compte(numClient);
 \end{lstlisting}
 \begin{lstlisting}[style=plan]
- Bitmap Heap Scan on operation  (cost=4.47..28.03 rows=6 width=25)
-                                (actual time=0.020..0.022 rows=2 loops=1)
+ Bitmap Heap Scan on operation  (actual time=0.020..0.022 rows=2 loops=1)
    Recheck Cond: (numcompte = 4242)
-   ->  Bitmap Index Scan on idx_operation_compte  (cost=0.00..4.47 rows=6 width=0)
-                                                  (actual time=0.017..0.017 rows=2 loops=1)
+   ->  Bitmap Index Scan on idx_operation_compte  (actual time=0.017..0.017 rows=2 loops=1)
          Index Cond: (numcompte = 4242)
  Execution Time: 0.043 ms
 \end{lstlisting}
   \begin{datacard}
-    \small
+    \footnotesize
     \begin{tabular}{@{}lrr@{}}
       \toprule
       \textbf{Requ\^ete (PostgreSQL 16, 1 M d'op\'erations)} & \textbf{sans index} & \textbf{avec index} \\
@@ -213,7 +342,9 @@ CREATE INDEX idx_operation_compte ON Operation(numCompte);
       \bottomrule
     \end{tabular}
   \end{datacard}
-  {\scriptsize\color{qamuted} M\^eme environnement que pour les briques d'un plan (PostgreSQL 16, Docker, 1 M d'op\'erations, sans parall\'elisme).}
+  {\scriptsize Somme pour un client (jointure \texttt{Compte}--\texttt{Operation}) : sans index, \textbf{Hash Join} qui lit les deux tables
+  en entier ; avec les deux index, \textbf{Nested Loop} qui ne lit que les 2 comptes du client et leurs op\'erations.
+  {\color{qamuted}Mesures : PostgreSQL 16, Docker, donn\'ees du TP3, sans parall\'elisme.}}
 \end{frame}
 
 \begin{frame}{Quels index existent d\'ej\`a ?}
@@ -320,7 +451,7 @@ c.commit();
     \begin{column}{0.48\textwidth}
 \begin{lstlisting}[language=SQL]
 -- page 45 001 (20 lignes par page) :
--- lit et jette 900 000 lignes
+-- lit 900 000 lignes pour rien
 SELECT * FROM Operation
  ORDER BY numOperation
  LIMIT 20 OFFSET 900000;
