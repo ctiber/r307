@@ -521,11 +521,13 @@ SELECT * FROM Operation
       n'est analys\'ee et planifi\'ee qu'\textbf{une fois} par le serveur
     \item S\'electionner \textbf{les colonnes utiles} plut\^ot que \texttt{SELECT *}
     \item Filtrer, trier, agr\'eger \textbf{en SQL} plut\^ot qu'en Java (ne pas rapatrier 1 M de lignes pour en compter 10)
-    \item \'Eviter les requ\^etes dans une boucle (probl\`eme \og \textbf{N+1} \fg{}) : 1 requ\^ete pour les N comptes, puis 1 par compte
-      pour ses op\'erations, soit N + 1 allers-retours ; une seule requ\^ete avec \texttt{JOIN} suffit
+    \item \'Eviter les requ\^etes dans une boucle (probl\`eme \og \textbf{N+1} \fg{}) : 1 requ\^ete pour \textbf{lister} les N comptes
+      d'un client, puis \textbf{une requ\^ete par compte} pour ses op\'erations, soit N + 1 allers-retours ; une seule requ\^ete avec \texttt{JOIN} suffit
       (on le retrouvera avec JPA : TP4 et chapitre 6)
     \item R\'eutiliser les connexions : \textbf{pool} (HikariCP)
-    \item Mesurer avant d'optimiser : \texttt{EXPLAIN ANALYZE}, \texttt{System.nanoTime()}, \texttt{pg\_stat\_statements}
+    \item Mesurer avant d'optimiser : \texttt{EXPLAIN ANALYZE} (une requ\^ete, c\^ot\'e serveur), \texttt{System.nanoTime()}
+      autour de l'appel Java (temps vu par l'application, r\'eseau compris), l'extension \texttt{pg\_stat\_statements}
+      (les requ\^etes qui co\^utent le plus au total)
   \end{itemize}
 \end{frame}
 

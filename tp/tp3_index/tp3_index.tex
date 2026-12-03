@@ -147,7 +147,7 @@ long debut = System.nanoTime();
 System.out.printf("Variante %d : %d ms%n", v, (System.nanoTime() - debut) / 1_000_000);
 \end{lstlisting}
 
-\section{Pour aller plus loin (facultatif) : pagination}
+\section{Pour aller plus loin (facultatif)}
 
 \begin{exobox}{\texttt{OFFSET} ou pagination par cl\'e}
 Comparez les plans et les temps de :
@@ -156,6 +156,57 @@ SELECT * FROM Operation ORDER BY numOperation LIMIT 20 OFFSET 900000;
 SELECT * FROM Operation WHERE numOperation > 900000 ORDER BY numOperation LIMIT 20;
 \end{lstlisting}
 Ajoutez \`a \texttt{BanqueDAO} une m\'ethode \texttt{List<Operation> pageOperations(int apresNum, int taille)} qui utilise la seconde forme.
+\end{exobox}
+
+\begin{exobox}{Rep\'erer le probl\`eme N+1 avec \texttt{pg\_stat\_statements}}
+L'extension \texttt{pg\_stat\_statements} compte, pour chaque requ\^ete ex\'ecut\'ee par le serveur, le nombre d'appels
+et le temps total. Les valeurs sont remplac\'ees par \texttt{\$1}, \texttt{\$2}\ldots{} : toutes les ex\'ecutions
+d'une m\^eme requ\^ete sont regroup\'ees.
+\begin{enumerate}[label=\alph*)]
+  \item \textbf{Activer l'extension.} Elle doit \^etre charg\'ee au d\'emarrage du serveur : relancez votre conteneur
+        PostgreSQL en ajoutant \textbf{apr\`es le nom de l'image} l'option ci-dessous (avec Docker Compose :
+        \texttt{command: postgres -c shared\_preload\_libraries=pg\_stat\_statements}). Si votre conteneur n'a pas
+        de volume, relancez \texttt{generer\_donnees.sql} et recr\'eez les index de l'exercice 2.
+\begin{codebox}
+docker run ... postgres -c shared_preload_libraries=pg_stat_statements
+\end{codebox}
+        Puis, dans \texttt{psql} :
+\begin{lstlisting}
+CREATE EXTENSION pg_stat_statements;
+SELECT pg_stat_statements_reset();   -- remet les compteurs a zero
+\end{lstlisting}
+  \item \textbf{Ex\'ecuter un code N+1.} Ajoutez une classe \texttt{RelevesClients} qui calcule, pour les clients 1 \`a 100,
+        le total des op\'erations de chacun de leurs comptes, avec le code ci-dessous, et affiche sa dur\'ee
+        (\texttt{System.nanoTime()}).
+\begin{lstlisting}[language=Java]
+PreparedStatement comptes = c.prepareStatement(
+    "SELECT numCompte FROM perf.Compte WHERE numClient = ?");
+PreparedStatement somme = c.prepareStatement(
+    "SELECT coalesce(sum(montant), 0) AS total FROM perf.Operation WHERE numCompte = ?");
+for (int client = 1; client <= 100; client++) {
+  comptes.setInt(1, client);
+  ResultSet rc = comptes.executeQuery();
+  while (rc.next()) {                         // une requete par compte
+    somme.setInt(1, rc.getInt("numCompte"));
+    ResultSet rs = somme.executeQuery();
+    rs.next();
+    total = total.add(rs.getBigDecimal("total"));
+  }
+}
+\end{lstlisting}
+  \item \textbf{Retrouver les requ\^etes.} Dans \texttt{psql} :
+\begin{lstlisting}
+SELECT calls, round(total_exec_time::numeric, 1) AS total_ms, query
+  FROM pg_stat_statements
+ WHERE query LIKE '%perf.%'
+ ORDER BY calls DESC;
+\end{lstlisting}
+        Combien de fois chaque requ\^ete a-t-elle \'et\'e ex\'ecut\'ee ? Expliquez ces nombres. Comparez le temps
+        pass\'e dans le serveur (somme de \texttt{total\_ms}) \`a la dur\'ee mesur\'ee en Java : o\`u passe le reste ?
+  \item \textbf{Corriger.} Ajoutez une seconde version qui obtient le m\^eme r\'esultat en \textbf{une seule requ\^ete}
+        (jointure et \texttt{GROUP BY}). Remettez les compteurs \`a z\'ero, ex\'ecutez-la, puis comparez le nombre d'appels,
+        la dur\'ee en Java et le total obtenu.
+\end{enumerate}
 \end{exobox}
 
 \section{Rendu}
