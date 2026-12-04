@@ -20,8 +20,8 @@ Dans ce TP, vous restructurez votre application \textbf{toujours en JDBC}, selon
   \item des \textbf{DTO} pour ce que l'application affiche ;
   \item une \textbf{couche service} qui porte la logique m\'etier et la fronti\`ere de transaction.
 \end{itemize}
-Au TP5, vous \'ecrirez une seconde impl\'ementation des m\^emes interfaces DAO avec JPA : le service, lui,
-ne changera presque pas.
+Au TP5, vous \'ecrirez une seconde impl\'ementation des m\^emes interfaces DAO avec JPA : dans le service, seules
+la cr\'eation des DAO et la transaction changeront ; les r\`egles m\'etier resteront identiques.
 
 \begin{infobox}[P\'erim\`etre du TP (2 s\'eances)]
 On se limite aux tables \texttt{Client}, \texttt{Compte}, \texttt{Compte\_Client} et \texttt{Operation} (sch\'ema du TP2).
@@ -66,8 +66,9 @@ L'\texttt{INSERT} n'indique alors plus \texttt{numOperation}. Pour conna\^itre l
 l'\texttt{INSERT} par \texttt{RETURNING numOperation} et on l'ex\'ecute avec \texttt{executeQuery()}.
 
 \subsection{Une exception d'acc\`es aux donn\'ees}
-Les DAO attrapent les \texttt{SQLException} et les relancent dans une exception \textbf{non v\'erifi\'ee} : le code
-au-dessus des DAO ne d\'epend plus de JDBC.
+Les DAO attrapent les \texttt{SQLException} et les relancent dans une exception \textbf{non v\'erifi\'ee} : les m\'ethodes
+des DAO ne d\'eclarent plus \texttt{throws SQLException}, et leurs appelants n'ont plus \`a la traiter. Seule la gestion
+de la transaction, dans le service, utilise encore JDBC (partie 6).
 \begin{lstlisting}[language=Java]
 package com.votreprojet.exception;
 
