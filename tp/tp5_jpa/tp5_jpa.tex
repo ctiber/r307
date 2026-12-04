@@ -59,9 +59,7 @@ Créez un fichier \texttt{persistence.xml} dans \texttt{src/main/resources/META-
   <class>com.votreprojet.model.Client</class>
   <class>com.votreprojet.model.Compte</class>
   <class>com.votreprojet.model.Operation</class>
-  <class>com.votreprojet.model.Agent</class>
-  <class>com.votreprojet.model.Agence</class>
-  
+
   <properties>
    <property name="hibernate.hbm2ddl.auto" value="validate"/>
    <property name="hibernate.show_sql" value="true"/>
@@ -102,30 +100,19 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.util.List;
 @Entity
-@Table(name = "Client")
 public class Client {
     @Id                                   // numero choisi par l'application
-    @Column(name = "numClient")
     private int numClient;
 
-    @Column(name = "nomClient", nullable = false)
+    @Column(nullable = false)
     private String nomClient;
 
-    @Column(name = "prenomClient", nullable = false)
+    @Column(nullable = false)
     private String prenomClient;
 
-    @Column(name = "adClient")
     private String adClient;
-
-    @Column(name = "dateNaissClient")
     private LocalDate dateNaissClient;
-
-    @Column(name = "ageClient")
     private int ageClient;
-
-    @ManyToOne
-    @JoinColumn(name = "numAgent", referencedColumnName = "numAgent")
-    private Agent agent;
 
     @ManyToMany
     @JoinTable(
@@ -149,19 +136,17 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
-@Table(name = "Compte")
 public class Compte {
     @Id
-    @Column(name = "numCompte")
     private int numCompte;
 
-    @Column(name = "solde", precision = 12, scale = 2)   // NUMERIC(12,2)
+    @Column(precision = 12, scale = 2)    // NUMERIC(12,2)
     private BigDecimal solde;
 
-    @Column(name = "typeCompte", nullable = false)
+    @Column(nullable = false)
     private String typeCompte;
 
-    @OneToMany(mappedBy = "compte", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "compte")
     private List<Operation> operations;
 
     @ManyToMany(mappedBy = "comptes")
@@ -240,8 +225,8 @@ public class CompteDAOJpa extends AbstractDAOJpa<Compte, Integer> implements Com
 
 \begin{infobox}[P\'erim\`etre du TP (2 s\'eances)]
 On se limite aux entit\'es \textbf{Client}, \textbf{Compte} et \textbf{Operation}. Les entit\'es
-\texttt{Agent} et \texttt{Agence} sont facultatives (si vous ne les \'ecrivez pas, retirez-les de \texttt{persistence.xml},
-ainsi que l'attribut \texttt{agent} de \texttt{Client}).
+\texttt{Agent} et \texttt{Agence} sont facultatives : si vous les \'ecrivez, ajoutez-les \`a \texttt{persistence.xml},
+ainsi que la relation \texttt{@ManyToOne} vers \texttt{Agent} dans \texttt{Client} (colonne \texttt{numAgent}).
 \end{infobox}
 
 \begin{exobox}{Entit\'es et configuration (1\textsuperscript{re} s\'eance)}
@@ -261,6 +246,8 @@ ainsi que l'attribut \texttt{agent} de \texttt{Client}).
         \'ecrivez une requ\^ete JPQL qui suit la relation (\texttt{JOIN cl.comptes}), sans nommer la table \texttt{Compte\_Client}.
   \item \'Ecrivez \texttt{BanqueServiceJpa} : m\^emes m\'ethodes que \texttt{BanqueService}, mais chaque traitement cr\'ee un
         \texttt{EntityManager} et les DAO JPA, et g\`ere la transaction avec \texttt{EntityTransaction}.
+        Construisez les DTO \textbf{avant} \texttt{em.close()} (diapo \og Lire avant \texttt{em.close()} \fg{}) :
+        sinon, lire une collection \texttt{LAZY} l\`eve une \texttt{LazyInitializationException}.
   \item Faites tourner les tests du TP4 sur \texttt{BanqueServiceJpa}. Quelles lignes du service avez-vous d\^u changer ?
         Lesquelles sont rest\'ees identiques ?
 \end{enumerate}
@@ -288,15 +275,6 @@ ainsi que l'attribut \texttt{agent} de \texttt{Client}).
   \end{itemize}
 \item Un fichier Dockerfile et docker-compose.yml mis à jour.
 \item Un fichier README.md expliquant comment construire et exécuter votre application.
-\end{itemize}
-
-\section{Conseils}
-\begin{itemize}
-\item Utilisez les transactions pour garantir la cohérence des données.
-\item Gérez correctement les exceptions JPA.
-\item Utilisez les logs pour tracer les opérations importantes.
-\item Testez chaque méthode individuellement avant de passer à la suivante.
-\item Respectez les principes SOLID dans votre conception.
 \end{itemize}
 
 \end{document}

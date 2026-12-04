@@ -9,9 +9,7 @@
   <class>com.votreprojet.model.Client</class>
   <class>com.votreprojet.model.Compte</class>
   <class>com.votreprojet.model.Operation</class>
-  <class>com.votreprojet.model.Agent</class>
-  <class>com.votreprojet.model.Agence</class>
-  
+
   <properties>
    <property name="hibernate.hbm2ddl.auto" value="validate"/>
    <property name="hibernate.show_sql" value="true"/>
