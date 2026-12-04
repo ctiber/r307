@@ -67,6 +67,49 @@ public class BanqueDAO {                                  // depuis le TP1
 \end{frame}
 
 %-------------------------------------------------
+\begin{frame}[fragile]{Java : les types g\'en\'eriques}
+  D\'ej\`a vu : \texttt{List<Compte>} est une liste qui ne contient que des \texttt{Compte}.
+\begin{lstlisting}[language=Java]
+List<Compte> comptes = new ArrayList<>();
+Compte c = comptes.get(0);     // pas de cast : c'est forcement un Compte
+\end{lstlisting}
+  On peut \'ecrire ses propres types g\'en\'eriques :
+\begin{lstlisting}[language=Java]
+public interface DAO<T, K> {                   // T et K : des parametres de type
+    Optional<T> trouver(K id);
+}
+public class ClientDAO implements DAO<Client, Integer> {    // T = Client, K = Integer
+    public Optional<Client> trouver(Integer id) { ... }
+}
+\end{lstlisting}
+  \begin{itemize}
+    \item Une seule interface pour toutes les tables ; le compilateur v\'erifie les types pour chacune
+    \item Les param\`etres de type sont des \textbf{classes} : \texttt{Integer} et non \texttt{int}
+      (Java convertit automatiquement entre les deux)
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Java : \texttt{Optional}}
+  Un \texttt{Optional<Client>} est une bo\^ite qui contient \textbf{un} client, ou qui est \textbf{vide}.
+\begin{lstlisting}[language=Java]
+Optional<Client> res = clientDAO.trouver(42);
+if (res.isPresent()) {
+    Client c = res.get();
+}
+// ou, plus court : le client, ou une exception si la boite est vide
+Client c = clientDAO.trouver(42).orElseThrow(() -> new ClientInconnuException(42));
+\end{lstlisting}
+  \begin{itemize}
+    \item Cr\'eer : \texttt{Optional.of(client)}, \texttt{Optional.empty()}
+    \item Pourquoi pas \texttt{null} ? Un \texttt{null} oubli\'e provoque une \texttt{NullPointerException} plus loin ;
+      avec \texttt{Optional}, l'absence possible est \textbf{visible dans le type}
+    \item \texttt{() -> new ClientInconnuException(42)} est une \textbf{lambda} : une fonction sans nom, pass\'ee en param\`etre ;
+      \texttt{orElseThrow} ne l'appelle que si la bo\^ite est vide
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
 \begin{frame}[fragile]{Le DAO : une interface sans JDBC}
 \begin{lstlisting}[language=Java]
 public interface DAO<T, K> {          // T : l'entite, K : le type de sa cle
@@ -158,6 +201,60 @@ public record ClientResumeDTO(int numClient, String nom, String prenom,
 \end{frame}
 
 %-------------------------------------------------
+\begin{frame}[fragile]{Java : les \texttt{record}}
+  \begin{columns}[T]
+    \begin{column}{0.4\textwidth}
+      Cette ligne\ldots
+\begin{lstlisting}[language=Java]
+public record ClientResumeDTO(
+        int numClient, String nom) { }
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \ldots{} \'equivaut \`a cette classe :
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+public final class ClientResumeDTO {
+    private final int numClient;
+    private final String nom;
+    public ClientResumeDTO(int numClient, String nom) {
+        this.numClient = numClient;
+        this.nom = nom;
+    }
+    public int numClient() { return numClient; }
+    public String nom()    { return nom; }
+    // + equals, hashCode et toString
+}
+\end{lstlisting}
+    \end{column}
+  \end{columns}
+  \begin{itemize}
+    \item Champs \texttt{final}, pas de setters : un record est \textbf{immuable}
+    \item Accesseurs sans \texttt{get} : \texttt{dto.nom()} ; cr\'eation : \texttt{new ClientResumeDTO(1, "Dupont")}
+    \item Depuis Java 16 ; id\'eal pour un DTO, qui ne fait que transporter des donn\'ees
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Java : les \texttt{stream}}
+  Total des soldes d'une liste de comptes, avec une boucle puis avec un \texttt{stream} :
+\begin{lstlisting}[language=Java]
+BigDecimal total = BigDecimal.ZERO;
+for (Compte c : comptes) total = total.add(c.getSolde());
+
+BigDecimal total = comptes.stream()                  // les comptes, un par un
+        .map(Compte::getSolde)                       // chaque compte -> son solde
+        .reduce(BigDecimal.ZERO, BigDecimal::add);   // 0 + s1 + s2 + ...
+\end{lstlisting}
+  \begin{itemize}
+    \item \texttt{map} transforme chaque \'el\'ement, \texttt{filter} garde ceux qui v\'erifient une condition,
+      \texttt{reduce} les combine, \texttt{toList()} les range dans une liste
+    \item \texttt{Compte::getSolde} est une \textbf{r\'ef\'erence de m\'ethode} : la m\^eme chose que la lambda \texttt{c -> c.getSolde()}
+    \item Exemple : les comptes \`a d\'ecouvert\\
+      \texttt{comptes.stream().filter(c -> c.getSolde().signum() < 0).toList()}
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
 \begin{frame}[fragile]{Le mapper : des entit\'es vers le DTO}
 \begin{lstlisting}[language=Java]
 public final class BanqueMapper {
@@ -217,7 +314,7 @@ public void virer(int source, int destination, BigDecimal montant) {
   \end{tabular}
   \end{center}
   \begin{itemize}
-    \item Les deux sont \textbf{non v\'erifi\'ees} (\texttt{RuntimeException}) : les interfaces restent sans \texttt{throws SQLException}
+    \item Toutes ces exceptions h\'eritent de \texttt{RuntimeException} (\textbf{non v\'erifi\'ees}) : aucune signature n'a besoin de \texttt{throws}, et l'interface \texttt{DAO} ne d\'epend pas de JDBC
     \item Au-dessus du DAO, plus aucune \texttt{SQLException} (chapitre 2)
   \end{itemize}
 \end{frame}
