@@ -57,7 +57,7 @@ public class BanqueDAO {                                  // depuis le TP1
       \begin{itemize}
         \item \textbf{DAO} (\emph{Data Access Object}) : \textbf{tout} le SQL, et seulement lui ; un DAO par table
         \item \textbf{Entit\'e} : une instance = une ligne de table (\texttt{Client}, \texttt{Compte})
-        \item \textbf{Service} : les r\`egles m\'etier et la transaction ; \textbf{aucun} SQL
+        \item \textbf{Service} : les r\`egles m\'etier et la transaction ; \textbf{aucune requ\^ete} SQL
         \item \textbf{DTO} (\emph{Data Transfer Object}) : les donn\'ees dont un \'ecran a besoin, sans logique
       \end{itemize}
       \vspace{2mm}
@@ -158,9 +158,9 @@ public class ClientDAO implements DAO<Client, Integer> {
   \begin{columns}[c]
     \begin{column}{0.5\textwidth}
       \begin{itemize}
-        \item Le service ne conna\^it que l'interface : il ne d\'epend pas de JDBC
-        \item \textbf{Changer d'impl\'ementation} sans toucher au service :
-          JDBC (TP4), puis JPA (chapitre 5, TP5)
+        \item Les \textbf{appels} aux DAO ne d\'ependent pas de JDBC
+        \item \textbf{Changer d'impl\'ementation} (JDBC au TP4, puis JPA au TP5) : dans le service,
+          seules la cr\'eation des DAO et la transaction changent
         \item \textbf{Tester} le service avec un faux DAO en m\'emoire (une \texttt{Map}), sans base de donn\'ees
       \end{itemize}
     \end{column}
@@ -205,7 +205,7 @@ public record ClientResumeDTO(int numClient, String nom, String prenom,
   \begin{columns}[T]
     \begin{column}{0.4\textwidth}
       Cette ligne\ldots
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 public record ClientResumeDTO(
         int numClient, String nom) { }
 \end{lstlisting}
@@ -237,20 +237,23 @@ public final class ClientResumeDTO {
 %-------------------------------------------------
 \begin{frame}[fragile]{Java : les \texttt{stream}}
   Total des soldes d'une liste de comptes, avec une boucle puis avec un \texttt{stream} :
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 BigDecimal total = BigDecimal.ZERO;
 for (Compte c : comptes) total = total.add(c.getSolde());
 
 BigDecimal total = comptes.stream()                  // les comptes, un par un
         .map(Compte::getSolde)                       // chaque compte -> son solde
         .reduce(BigDecimal.ZERO, BigDecimal::add);   // 0 + s1 + s2 + ...
+
+List<Compte> decouverts = comptes.stream()           // les comptes a decouvert
+        .filter(c -> c.getSolde().compareTo(BigDecimal.ZERO) < 0)
+        .toList();
 \end{lstlisting}
-  \begin{itemize}
+  \begin{itemize}\small
     \item \texttt{map} transforme chaque \'el\'ement, \texttt{filter} garde ceux qui v\'erifient une condition,
       \texttt{reduce} les combine, \texttt{toList()} les range dans une liste
     \item \texttt{Compte::getSolde} est une \textbf{r\'ef\'erence de m\'ethode} : la m\^eme chose que la lambda \texttt{c -> c.getSolde()}
-    \item Exemple : les comptes \`a d\'ecouvert\\
-      \texttt{comptes.stream().filter(c -> c.getSolde().signum() < 0).toList()}
+    \item \texttt{BigDecimal} est un objet : pas de \texttt{<}, on compare avec \texttt{compareTo} (r\'esultat n\'egatif, nul ou positif)
   \end{itemize}
 \end{frame}
 
@@ -275,9 +278,9 @@ public final class BanqueMapper {
 
 %-------------------------------------------------
 \begin{frame}[fragile]{O\`u placer la fronti\`ere de transaction ?}
-  \begin{itemize}
+  \begin{itemize}\small
     \item Un DAO = une table. Un virement touche \texttt{Compte} \textbf{et} \texttt{Operation} : deux DAO
-    \item[$\Rightarrow$] Le \textbf{service} ouvre la connexion, la donne aux deux DAO, puis d\'ecide du \texttt{commit} ou du \texttt{rollback}
+    \item[$\Rightarrow$] Le \textbf{service} ouvre la connexion, la donne aux DAO, d\'ecide du \texttt{commit} ou du \texttt{rollback}
   \end{itemize}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 public void virer(int source, int destination, BigDecimal montant) {
@@ -286,8 +289,7 @@ public void virer(int source, int destination, BigDecimal montant) {
     CompteDAO comptes = new CompteDAO(c);
     OperationDAO operations = new OperationDAO(c);     // meme connexion
     try {
-      if (!comptes.debiter(source, montant))
-        throw new SoldeInsuffisantException(source);
+      if (!comptes.debiter(source, montant)) throw new SoldeInsuffisantException(source);
       comptes.crediter(destination, montant);
       operations.ajouter(new Operation(source, "RETRAIT", montant));
       operations.ajouter(new Operation(destination, "DEPOT", montant));
@@ -296,25 +298,68 @@ public void virer(int source, int destination, BigDecimal montant) {
   } catch (SQLException e) { throw new DataAccessException("Virement", e); }
 }
 \end{lstlisting}
+  {\footnotesize\color{qamuted} Aucune requ\^ete ici, mais encore du JDBC pour la transaction : les chapitres 5
+  (\texttt{EntityTransaction}) et 6 (\texttt{@Transactional}) en d\'echargent le service.}
 \end{frame}
 
 %-------------------------------------------------
-\begin{frame}{Deux sortes d'exceptions}
-  \begin{center}
-  \small
-  \begin{tabular}{@{}p{2.3cm}p{5.2cm}p{5.2cm}@{}}
-    \toprule
-    & \textbf{Technique} & \textbf{M\'etier} \\
-    \midrule
-    Exemples & \texttt{DataAccessException} & \texttt{SoldeInsuffisantException}, \texttt{ClientInconnuException} \\
-    Cause & la base : panne, contrainte viol\'ee, SQL faux & une r\`egle de gestion n'est pas respect\'ee \\
-    Lev\'ee par & le DAO (enveloppe la \texttt{SQLException}) & le service \\
-    Message & pour le d\'eveloppeur (journal) & pour l'utilisateur \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
+\begin{frame}[fragile]{Deux sortes d'exceptions}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \textbf{Technique} : la base a un probl\`eme\\
+      {\small (serveur arr\^et\'e, contrainte viol\'ee\ldots) ; lev\'ee par le \textbf{DAO}}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+public class DataAccessException
+        extends RuntimeException {
+    public DataAccessException(String message,
+                               Throwable cause) {
+        super(message, cause);
+    }
+}
+// dans le DAO
+} catch (SQLException e) {
+    throw new DataAccessException("Lecture", e);
+}
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \textbf{M\'etier} : une r\`egle de gestion dit non\\
+      {\small (solde insuffisant, client inconnu) ; lev\'ee par le \textbf{service}}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+public class SoldeInsuffisantException
+        extends RuntimeException {
+    public SoldeInsuffisantException(int num) {
+        super("Solde insuffisant, compte " + num);
+    }
+}
+// dans le service
+if (!comptes.debiter(source, montant))
+    throw new SoldeInsuffisantException(source);
+\end{lstlisting}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  {\footnotesize\color{qamuted} Ces classes sont \`a \'ecrire (paquetage \texttt{exception/}). Spring fournit une
+  \texttt{DataAccessException} de m\^eme nom et de m\^eme r\^ole (chapitre 6).}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Qui attrape ces exceptions ?}
+  La \textbf{pr\'esentation} (ici le \texttt{Main}), qui choisit quoi montrer :
+\begin{lstlisting}[language=Java]
+try {
+    service.virer(1, 2, new BigDecimal("50.00"));
+    System.out.println("Virement effectue");
+} catch (SoldeInsuffisantException e) {
+    System.out.println(e.getMessage());          // message clair pour l'utilisateur
+} catch (DataAccessException e) {
+    e.printStackTrace();                         // detail technique pour le developpeur
+    System.out.println("Service indisponible, reessayez plus tard");
+}
+\end{lstlisting}
   \begin{itemize}
-    \item Toutes ces exceptions h\'eritent de \texttt{RuntimeException} (\textbf{non v\'erifi\'ees}) : aucune signature n'a besoin de \texttt{throws}, et l'interface \texttt{DAO} ne d\'epend pas de JDBC
+    \item Les deux h\'eritent de \texttt{RuntimeException} (\textbf{non v\'erifi\'ees}) : aucune signature n'a besoin
+      de \texttt{throws}, et l'interface \texttt{DAO} ne d\'epend pas de JDBC
     \item Au-dessus du DAO, plus aucune \texttt{SQLException} (chapitre 2)
   \end{itemize}
 \end{frame}
@@ -351,7 +396,7 @@ src/test/java/...
 %-------------------------------------------------
 \begin{frame}{\`A retenir}
   \begin{itemize}
-    \item Tout le SQL est dans les \textbf{DAO} ; le \textbf{service} n'en contient aucun
+    \item Toutes les requ\^etes SQL sont dans les \textbf{DAO} ; le \textbf{service} ne garde de JDBC que la transaction
     \item Un DAO par table, derri\`ere une \textbf{interface} qui ne d\'epend pas de JDBC
     \item La \textbf{transaction} se d\'ecide dans le service, qui donne la m\^eme connexion \`a tous les DAO
     \item La pr\'esentation re\c{c}oit des \textbf{DTO} : ni entit\'es, ni \texttt{SQLException}
@@ -371,6 +416,25 @@ src/test/java/...
   \item Le service donne sa connexion aux DAO. Que se passerait-il si chaque DAO ouvrait la sienne ?
   \item La fiche de chaque client co\^ute 2 requ\^etes. Combien pour la liste des $N$ clients ? (TP3)
   \item Dans quel cas est-il raisonnable qu'un DAO renvoie directement un DTO ?
+\end{enumerate}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}{R\'eponses}
+\begin{enumerate}\footnotesize\setlength{\itemsep}{1.5mm}
+  \item {\color{qamuted} Pourquoi \texttt{debiter} est-il une m\'ethode du DAO, alors que \texttt{virer} est une m\'ethode du service ?}\\
+    \texttt{debiter} est \textbf{une} requ\^ete sur \textbf{une} table (\texttt{UPDATE Compte \ldots}) : c'est de l'acc\`es aux donn\'ees.
+    \texttt{virer} combine plusieurs DAO (\texttt{Compte} et \texttt{Operation}) dans une transaction et d\'ecide quoi faire
+    si le d\'ebit est refus\'e : c'est une r\`egle m\'etier.
+  \item {\color{qamuted} Le service donne sa connexion aux DAO. Que se passerait-il si chaque DAO ouvrait la sienne ?}\\
+    Chaque DAO serait dans sa \textbf{propre transaction}. Le d\'ebit pourrait \^etre valid\'e et le cr\'edit \'echouer :
+    l'argent dispara\^it, le virement n'est plus atomique.
+  \item {\color{qamuted} La fiche de chaque client co\^ute 2 requ\^etes. Combien pour la liste des $N$ clients ? (TP3)}\\
+    1 requ\^ete pour lister les clients, puis 1 par client pour ses comptes : $N + 1$ requ\^etes (le probl\`eme N+1 du chapitre 3).
+    Une seule requ\^ete avec \texttt{LEFT JOIN} et \texttt{GROUP BY} suffit.
+  \item {\color{qamuted} Dans quel cas est-il raisonnable qu'un DAO renvoie directement un DTO ?}\\
+    Quand le DTO est le r\'esultat direct d'une requ\^ete (jointure, agr\'egat) : on \'evite le N+1 et on ne lit que les colonnes utiles.
+    En contrepartie, le DAO d\'epend d'un \'ecran et sert moins souvent ailleurs.
 \end{enumerate}
 \end{frame}
 
