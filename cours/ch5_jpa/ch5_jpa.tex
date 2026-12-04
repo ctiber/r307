@@ -281,6 +281,28 @@ try {
 \end{frame}
 
 %-------------------------------------------------
+\begin{frame}[fragile]{JPQL : des requ\^etes sur les entit\'es}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+List<Compte> comptes = em.createQuery(
+        "SELECT c FROM Compte c WHERE c.solde < :seuil", Compte.class)
+    .setParameter("seuil", new BigDecimal("100"))
+    .getResultList();                       // getSingleResult() pour une seule ligne
+
+int n = em.createQuery(
+        "UPDATE Compte c SET c.solde = c.solde - :m WHERE c.numCompte = :num AND c.solde >= :m")
+    .setParameter("m", montant).setParameter("num", numCompte)
+    .executeUpdate();                       // nombre de lignes modifiees (0 : solde insuffisant)
+\end{lstlisting}
+  \begin{itemize}\small
+    \item \texttt{em.createQuery(\dots)} envoie une requ\^ete \textbf{JPQL} : proche de SQL, mais l'\texttt{EntityManager}
+      la traduit en SQL pour PostgreSQL
+    \item On nomme des \textbf{classes et attributs} (\texttt{Compte}, \texttt{c.solde}), pas des tables et colonnes
+    \item Param\`etres nomm\'es (\texttt{:num}) : comme \texttt{?} en JDBC, pas d'injection SQL
+    \item Un \texttt{UPDATE} JPQL \'ecrit directement en base : les entit\'es d\'ej\`a charg\'ees ne sont pas mises \`a jour
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
 \begin{frame}{Le contexte de persistance : les \'etats d'une entit\'e}
   \begin{columns}[c]
     \begin{column}{0.5\textwidth}
@@ -314,12 +336,32 @@ try {
   \end{columns}
 \end{frame}
 
-
-%-------------------------------------------------
 % ================================================================
 \section{Relations entre entit\'es}
 
-\begin{frame}[fragile]{Relation 1:n : un compte, ses op\'erations}
+\begin{frame}{Les quatre relations}
+  \begin{center}
+  \small
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Relation & Annotation & Cl\'e \'etrang\`ere & Exemple \\
+    \midrule
+    n:1 & \texttt{@ManyToOne} & dans sa table & \texttt{Operation.compte} \\
+    1:n & \texttt{@OneToMany(mappedBy=\dots)} & aucune (c\^ot\'e inverse) & \texttt{Compte.operations} \\
+    1:1 & \texttt{@OneToOne} & dans l'une des deux tables & \texttt{Compte.carte}$^*$ \\
+    n:p & \texttt{@ManyToMany} & dans une table d'association & \texttt{Client.comptes} \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{2mm}
+  \begin{itemize}
+    \item \texttt{mappedBy} se met toujours du c\^ot\'e qui n'a \textbf{pas} la cl\'e \'etrang\`ere
+    \item[] {\footnotesize\color{qamuted}$^*$ exemple hors TP : une carte bancaire par compte}
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Relation n:1 et 1:n : une op\'eration, son compte}
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
@@ -339,9 +381,12 @@ private List<Operation> operations;
       \begin{itemize}\small
         \item Dans la base : une colonne \texttt{numCompte} dans \texttt{Operation}, cl\'e \'etrang\`ere vers \texttt{Compte}
         \item Le c\^ot\'e \textbf{propri\'etaire} est celui dont la table porte la cl\'e \'etrang\`ere : \texttt{Operation}
-        \item Le c\^ot\'e \textbf{inverse} indique \texttt{mappedBy} ; il est facultatif (relation unidirectionnelle sans lui)
-        \item JPA n'\'ecrit en base que le c\^ot\'e propri\'etaire : pour rattacher une op\'eration, on renseigne
-          \texttt{operation.compte}
+        \item \texttt{mappedBy = "compte"} : nom de l'\textbf{attribut} de \texttt{Operation}, pas de la colonne ;
+          ce c\^ot\'e est facultatif
+        \item JPA remplit \texttt{operations} \`a la lecture. Pour ajouter une op\'eration, on renseigne
+          \texttt{operation.compte} (seul le c\^ot\'e propri\'etaire est \'ecrit en base) ; la liste en m\'emoire
+          n'est pas mise \`a jour : on l'ajoute soi-m\^eme, ou on la relit avec \texttt{em.refresh(compte)}
+          (un \texttt{find} renverrait le m\^eme objet)
       \end{itemize}
     \end{column}
   \end{columns}
@@ -364,9 +409,14 @@ private List<Client> clients;
   \begin{itemize}\small
     \item La table \texttt{Compte\_Client} n'a pas de classe : JPA la remplit et la lit \`a partir de \texttt{client.comptes}
     \item Pour une n:p, on choisit librement le c\^ot\'e propri\'etaire
-    \item Il existe aussi \texttt{@OneToOne} (m\^emes r\`egles que \texttt{@ManyToOne})
+    \item En JPQL, la jointure suit la relation, sans nommer \texttt{Compte\_Client} :\\
+      \texttt{SELECT co FROM Client cl JOIN cl.comptes co WHERE cl.numClient = :num}
   \end{itemize}
 \end{frame}
+
+
+% ================================================================
+\section{Chargement des relations}
 
 %-------------------------------------------------
 \begin{frame}[fragile]{Chargement : \texttt{LAZY} ou \texttt{EAGER}}
@@ -384,13 +434,55 @@ private List<Client> clients;
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 EntityManager em = emf.createEntityManager();
 Client c = em.find(Client.class, 1);       // SELECT sur Client seulement
+c.getComptes().size();                     // 2e SELECT : les comptes sont lus maintenant
 em.close();
-c.getComptes().size();                     // LazyInitializationException : plus d'EntityManager
 \end{lstlisting}
   \begin{itemize}\small
-    \item Une collection \texttt{LAZY} doit \^etre lue \textbf{avant} \texttt{em.close()} : construisez vos DTO dans le service,
-      pendant la transaction
+    \item \texttt{LAZY} \'evite de lire des donn\'ees dont on n'a pas besoin
     \item On change le d\'efaut avec \texttt{fetch} : \texttt{@ManyToOne(fetch = FetchType.LAZY)}
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{\texttt{LAZY} apr\`es \texttt{em.close()}}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+// Service : l'EntityManager est ferme avant de rendre le client
+public Client trouverClient(int num) {
+    EntityManager em = emf.createEntityManager();
+    try {
+        return em.find(Client.class, num);   // SELECT sur Client seulement (comptes LAZY)
+    } finally {
+        em.close();
+    }
+}
+// Appelant (ex. l'interface utilisateur)
+Client c = service.trouverClient(1);
+c.getComptes().size();   // LazyInitializationException : comptes jamais lus, EntityManager ferme
+\end{lstlisting}
+  \begin{itemize}\small
+    \item Une collection \texttt{LAZY} doit \^etre lue \textbf{avant} \texttt{em.close()}
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Lire avant \texttt{em.close()}}
+  Le service construit le \textbf{DTO} avant de fermer l'\texttt{EntityManager}, et ne renvoie pas l'entit\'e :
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+public ClientResumeDTO ficheClient(int num) {
+    EntityManager em = emf.createEntityManager();
+    try {
+        Client c = em.find(Client.class, num);               // 1er SELECT
+        return BanqueMapper.versResume(c, c.getComptes());   // parcourt les comptes : 2e SELECT
+    } finally {
+        em.close();      // execute apres le return : comptes deja lus
+    }
+}
+\end{lstlisting}
+  \begin{itemize}\small
+    \item Variante en \textbf{1 seule requ\^ete} : lire le client et ses comptes ensemble avec \texttt{JOIN FETCH}
+      (diapo suivante)
+    \item On pourrait passer \texttt{comptes} en \texttt{EAGER} : l'exception dispara\^it, mais les comptes sont alors lus
+      \`a \textbf{chaque} lecture d'un client, m\^eme pour n'afficher que son nom. \`A \'eviter
   \end{itemize}
 \end{frame}
 
@@ -415,29 +507,8 @@ em.createQuery("SELECT DISTINCT c FROM Client c LEFT JOIN FETCH c.comptes", Clie
 \end{frame}
 
 
-%-------------------------------------------------
 % ================================================================
-\section{Requ\^etes et couches}
-
-\begin{frame}[fragile]{JPQL : des requ\^etes sur les entit\'es}
-\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-List<Compte> comptes = em.createQuery(
-        "SELECT co FROM Client cl JOIN cl.comptes co WHERE cl.numClient = :num", Compte.class)
-    .setParameter("num", 2)
-    .getResultList();                       // getSingleResult() pour une seule ligne
-
-int n = em.createQuery(
-        "UPDATE Compte c SET c.solde = c.solde - :m WHERE c.numCompte = :num AND c.solde >= :m")
-    .setParameter("m", montant).setParameter("num", numCompte)
-    .executeUpdate();                       // nombre de lignes modifiees (0 : solde insuffisant)
-\end{lstlisting}
-  \begin{itemize}\small
-    \item On nomme des \textbf{classes et attributs} (\texttt{Client}, \texttt{cl.comptes}), pas des tables et colonnes
-    \item La jointure suit la relation : pas besoin de nommer \texttt{Compte\_Client}
-    \item Param\`etres nomm\'es (\texttt{:num}) : comme \texttt{?} en JDBC, pas d'injection SQL
-    \item Un \texttt{UPDATE} JPQL \'ecrit directement en base : les entit\'es d\'ej\`a charg\'ees ne sont pas mises \`a jour
-  \end{itemize}
-\end{frame}
+\section{DAO et service}
 
 %-------------------------------------------------
 \begin{frame}[fragile]{Un DAO JPA, derri\`ere l'interface du chapitre 4}
@@ -451,7 +522,7 @@ public class CompteDAOJpa implements CompteDAO {
     }
     public void ajouter(Compte c) { em.persist(c); }
     public boolean debiter(int num, BigDecimal m) {
-        int n = /* UPDATE JPQL de la diapo precedente */;
+        int n = /* UPDATE JPQL vu plus haut */;
         return n == 1;
     }
     // ...
