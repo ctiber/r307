@@ -114,46 +114,39 @@ Dans votre application, utilisez une bibliothèque comme \texttt{dotenv-java} po
 
 \section{Insertions propres avec transactions et gestion d’exceptions}
 \subsection{Exemple de code Java}
-Voici comment réaliser un \texttt{INSERT} propre :
+Voici comment réaliser un \texttt{INSERT} propre (même schéma qu'au chapitre 2) :
 \begin{lstlisting}[language=Java]
 public void ajouterClient(Client client) throws SQLException {
-    String sql = "INSERT INTO Client (numClient, nomClient, prenomClient, adClient, dateNaissClient, ageClient, numAgent) VALUES (?, ?, ?, ?, ?, ?, ?)";
+    String sql = "INSERT INTO Client (numClient, nomClient, prenomClient, adClient, "
+               + "dateNaissClient, ageClient, numAgent) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-    try (Connection conn = getConnection();
-         PreparedStatement pstmt = conn.prepareStatement(sql)) {
-        // Verification manuelle avant insertion
-        if (clientExisteDeja(client.getNumClient())) {
-            throw new SQLException("Client deja existant !");
+    try (Connection conn = getConnection()) {          // fermee a la fin, meme en cas d'erreur
+        conn.setAutoCommit(false);                     // debut de la transaction
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, client.getNumClient());
+            pstmt.setString(2, client.getNomClient());
+            pstmt.setString(3, client.getPrenomClient());
+            pstmt.setString(4, client.getAdClient());
+            pstmt.setDate(5, client.getDateNaissClient());
+            pstmt.setInt(6, client.getAgeClient());
+            pstmt.setInt(7, client.getNumAgent());
+            pstmt.executeUpdate();
+            conn.commit();                             // validation de la transaction
+        } catch (SQLException e) {
+            conn.rollback();                           // conn est visible ici
+            throw e;
         }
-
-        // Debut de la transaction
-        conn.setAutoCommit(false);
-
-        pstmt.setInt(1, client.getNumClient());
-        pstmt.setString(2, client.getNomClient());
-        pstmt.setString(3, client.getPrenomClient());
-        pstmt.setString(4, client.getAdClient());
-        pstmt.setDate(5, client.getDateNaissClient());
-        pstmt.setInt(6, client.getAgeClient());
-        pstmt.setInt(7, client.getNumAgent());
-
-        pstmt.executeUpdate();
-        conn.commit(); // Validation de la transaction
-
-    } catch (SQLException e) {
-        conn.rollback(); // Annulation en cas d'erreur
-        throw e;
-    }
-}
-
-private boolean clientExisteDeja(int numClient) throws SQLException {
-    String sql = "SELECT 1 FROM Client WHERE numClient = ?";
-    try (PreparedStatement pstmt = getConnection().prepareStatement(sql)) {
-        pstmt.setInt(1, numClient);
-        return pstmt.executeQuery().next();
     }
 }
 \end{lstlisting}
+\begin{itemize}
+  \item La connexion est ouverte dans le \texttt{try} \textbf{ext\'erieur} : elle reste visible dans le \texttt{catch}
+        qui fait le \texttt{rollback}. Si la connexion et le \texttt{PreparedStatement} sont d\'eclar\'es dans le m\^eme
+        \texttt{try (\ldots)}, \texttt{conn} n'existe plus dans le \texttt{catch} : le code ne compile pas.
+  \item Inutile de v\'erifier par un \texttt{SELECT} que le client n'existe pas d\'ej\`a : la cl\'e primaire refuse le
+        doublon, et l'erreur se reconna\^it \`a son code (paragraphe suivant). Entre le \texttt{SELECT} et
+        l'\texttt{INSERT}, un autre programme pourrait d'ailleurs ins\'erer le m\^eme client.
+\end{itemize}
 
 Pour faire les choses encore plus proprement, on ne se contente pas d'attraper \texttt{SQLException} : on distingue les erreurs selon leur type
 (violation de contrainte, connexion perdue\ldots). Avec PostgreSQL, toutes les erreurs arrivent sous la forme d'une \texttt{PSQLException} :
