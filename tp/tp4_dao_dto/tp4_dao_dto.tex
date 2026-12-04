@@ -16,7 +16,8 @@ d\'ebit avec transaction\ldots{} Cette classe grossit \`a chaque TP et m\'elange
 \end{itemize}
 Dans ce TP, vous restructurez votre application \textbf{toujours en JDBC}, selon les patrons du chapitre 4 :
 \begin{itemize}
-  \item un \textbf{DAO par table}, derri\`ere une interface qui ne mentionne ni \texttt{Connection} ni \texttt{SQLException} ;
+  \item un \textbf{DAO par table}, qui impl\'emente l'interface commune \texttt{DAO<T, K>} et dont les m\'ethodes ne
+        mentionnent ni \texttt{Connection} ni \texttt{SQLException} ;
   \item des \textbf{DTO} pour ce que l'application affiche ;
   \item une \textbf{couche service} qui porte la logique m\'etier et la fronti\`ere de transaction.
 \end{itemize}
@@ -64,6 +65,14 @@ SELECT setval(pg_get_serial_sequence('operation', 'numoperation'),
 \end{lstlisting}
 L'\texttt{INSERT} n'indique alors plus \texttt{numOperation}. Pour conna\^itre le num\'ero attribu\'e, on termine
 l'\texttt{INSERT} par \texttt{RETURNING numOperation} et on l'ex\'ecute avec \texttt{executeQuery()}.
+
+\subsection{Des dates en \texttt{LocalDate}}
+Dans \texttt{model/}, remplacez \texttt{java.sql.Date} par \texttt{java.time.LocalDate}, le type qu'utilisent les DTO
+ci-dessous et JPA au TP5. Dans les DAO :
+\begin{lstlisting}[language=Java]
+LocalDate d = rs.getObject("dateOperation", LocalDate.class);   // lecture
+ps.setObject(3, operation.getDateOperation());                  // ecriture
+\end{lstlisting}
 
 \subsection{Une exception d'acc\`es aux donn\'ees}
 Les DAO attrapent les \texttt{SQLException} et les relancent dans une exception \textbf{non v\'erifi\'ee} : les m\'ethodes
@@ -135,7 +144,7 @@ public class ClientDAO implements DAO<Client, Integer> {
       \item \texttt{CompteDAO.trouverParClient(int numClient)} (jointure avec \texttt{Compte\_Client}, TP2) ;
       \item \texttt{CompteDAO.debiter(int numCompte, BigDecimal montant)} : la requ\^ete unique du TP2
             (\texttt{UPDATE \ldots{} WHERE numCompte = ? AND solde >= ?}) ; renvoie \texttt{false} si aucune ligne n'est modifi\'ee ;
-      \item \texttt{CompteDAO.crediter(int numCompte, BigDecimal montant)} ;
+      \item \texttt{CompteDAO.crediter(int numCompte, BigDecimal montant)} ; renvoie \texttt{false} si le compte n'existe pas ;
       \item \texttt{OperationDAO.trouverParCompte(int numCompte)}, tri\'ees par date.
     \end{itemize}
   \item Dans \texttt{OperationDAO.ajouter}, r\'ecup\'erez le num\'ero g\'en\'er\'e (\texttt{RETURNING}) et placez-le
@@ -180,11 +189,14 @@ Il signale les erreurs m\'etier par des exceptions m\'etier.
   \item Cr\'eez les exceptions m\'etier \texttt{ClientInconnuException}, \texttt{CompteInconnuException} et
         \texttt{SoldeInsuffisantException} (non v\'erifi\'ees).
   \item \texttt{ClientResumeDTO ficheClient(int numClient)} : l\`eve \texttt{ClientInconnuException} si le client n'existe pas.
-  \item \texttt{ReleveDTO releve(int numCompte)} : solde et op\'erations du compte.
+  \item \texttt{ReleveDTO releve(int numCompte)} : solde et op\'erations du compte ; l\`eve \texttt{CompteInconnuException}
+        si le compte n'existe pas.
   \item \texttt{void virer(int source, int destination, BigDecimal montant)}, dans \textbf{une seule transaction} :
         d\'ebit de la source, cr\'edit de la destination, une op\'eration \texttt{RETRAIT} sur la source et une op\'eration
         \texttt{DEPOT} sur la destination. Si le d\'ebit \'echoue, levez \texttt{SoldeInsuffisantException} apr\`es un
-        \texttt{rollback}. Refusez un montant n\'egatif ou nul, et un virement d'un compte vers lui-m\^eme.
+        \texttt{rollback}. Si l'un des deux comptes n'existe pas, levez \texttt{CompteInconnuException} (et non
+        \texttt{SoldeInsuffisantException} : \texttt{debiter} renvoie aussi \texttt{false} pour un compte inexistant).
+        Refusez un montant n\'egatif ou nul, et un virement d'un compte vers lui-m\^eme.
   \item V\'erifiez que \texttt{BanqueService} n'importe rien de \texttt{java.sql} \`a part \texttt{Connection}
         et \texttt{SQLException} (pour le \texttt{commit} et le \texttt{rollback}).
 \end{enumerate}
@@ -209,6 +221,7 @@ utilis\'es dans un \'etat connu (soldes fix\'es par un \texttt{UPDATE}).
   \item Virement nominal : les deux soldes changent du montant, et deux op\'erations sont ajout\'ees.
   \item Solde insuffisant : \texttt{SoldeInsuffisantException} est lev\'ee (\texttt{assertThrows}), les deux soldes sont
         \textbf{inchang\'es} et \textbf{aucune} op\'eration n'est ajout\'ee. Qu'est-ce qui le garantit ?
+  \item Virement vers un compte inexistant : \texttt{CompteInconnuException}, et le solde de la source est inchang\'e.
   \item \texttt{ficheClient} d'un client inexistant l\`eve \texttt{ClientInconnuException}.
   \item Tests du mapper : \texttt{versResume} d'un client sans compte donne 0 compte et un total de 0.
 \end{enumerate}

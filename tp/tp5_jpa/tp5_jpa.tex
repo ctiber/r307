@@ -233,7 +233,8 @@ ainsi que la relation \texttt{@ManyToOne} vers \texttt{Agent} dans \texttt{Clien
 \begin{enumerate}[label=\alph*)]
   \item Ajoutez les d\'ependances Maven et \texttt{persistence.xml}.
   \item Annotez \texttt{Client}, \texttt{Compte} et \texttt{Operation}. Les classes restent dans \texttt{model/} : ce sont les
-        m\^emes classes qu'au TP4, avec des annotations en plus.
+        m\^emes classes qu'au TP4, avec des annotations et les relations en plus (dans \texttt{Operation},
+        \texttt{int numCompte} devient \texttt{Compte compte}).
   \item Dans un \texttt{Main}, chargez un client avec \texttt{em.find} et affichez ses comptes. Lisez le SQL affich\'e
         (\texttt{hibernate.show\_sql}) : quelle requ\^ete a \'et\'e g\'en\'er\'ee pour la relation \texttt{@ManyToMany} ?
 \end{enumerate}

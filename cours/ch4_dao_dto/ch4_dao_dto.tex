@@ -173,8 +173,8 @@ public class ClientDAO implements DAO<Client, Integer> {
           impl/.style={-{Triangle[open]}, thick, qamuted, dashed}]
         \node[box] (serv) at (0,2.6) {\texttt{BanqueService}};
         \node[box, draw=qaaccent2, fill=qapanelalt] (itf) at (0,1.2) {\texttt{\guillemotleft interface\guillemotright}\\\texttt{CompteDAO}};
-        \node[box] (jdbc) at (-1.6,-0.4) {\texttt{CompteDAOJdbc}\\[-1pt]{\scriptsize TP4}};
-        \node[box] (jpa) at (1.6,-0.4) {\texttt{CompteDAOJpa}\\[-1pt]{\scriptsize TP5}};
+        \node[box] (jdbc) at (-1.6,-0.4) {\texttt{CompteDAOJdbc}\\[-1pt]{\scriptsize JDBC}};
+        \node[box] (jpa) at (1.6,-0.4) {\texttt{CompteDAOJpa}\\[-1pt]{\scriptsize JPA}};
         \draw[arrow] (serv) -- node[right, font=\scriptsize, text=qamuted] {utilise} (itf);
         \draw[impl] (jdbc.north) -- (itf.south west);
         \draw[impl] (jpa.north) -- (itf.south east);
