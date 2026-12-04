@@ -55,8 +55,7 @@ Créez un fichier \texttt{persistence.xml} dans \texttt{src/main/resources/META-
     xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
     https://jakarta.ee/xml/ns/persistence/persistence_3_1.xsd">
 
- <persistence-unit name="banquePU" transaction-type="RESOURCE_LOCAL">
-  <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+ <persistence-unit name="banquePU">
   <class>com.votreprojet.model.Client</class>
   <class>com.votreprojet.model.Compte</class>
   <class>com.votreprojet.model.Operation</class>
@@ -64,18 +63,31 @@ Créez un fichier \texttt{persistence.xml} dans \texttt{src/main/resources/META-
   <class>com.votreprojet.model.Agence</class>
   
   <properties>
-   <property name="jakarta.persistence.jdbc.url"
-            value="jdbc:postgresql://localhost:5432/banque_db"/>
-   <property name="jakarta.persistence.jdbc.user" value="user"/>
-   <property name="jakarta.persistence.jdbc.password" value="password"/>
-   <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
-   <property name="hibernate.dialect" value="org.hibernate.dialect.PostgreSQLDialect"/>
    <property name="hibernate.hbm2ddl.auto" value="validate"/>
    <property name="hibernate.show_sql" value="true"/>
    <property name="hibernate.format_sql" value="true"/>
   </properties>
  </persistence-unit>
 </persistence>
+\end{lstlisting}
+
+Le fichier ne contient \textbf{ni URL, ni utilisateur, ni mot de passe} : il est versionn\'e. Comme au TP2, ces valeurs
+viennent du \texttt{.env}, et le code les passe \`a la cr\'eation de l'\texttt{EntityManagerFactory}. Ajoutez \`a
+\texttt{BaseDeDonnees} (TP4) :
+
+\begin{lstlisting}[language=Java]
+private static EntityManagerFactory emf;          // une seule pour toute l'application
+
+public static EntityManagerFactory getEntityManagerFactory() {
+    if (emf == null) {
+        Dotenv env = Dotenv.load();
+        emf = Persistence.createEntityManagerFactory("banquePU", Map.of(
+            "jakarta.persistence.jdbc.url",      env.get("DB_URL"),
+            "jakarta.persistence.jdbc.user",     env.get("DB_USER"),
+            "jakarta.persistence.jdbc.password", env.get("DB_PASSWORD")));
+    }
+    return emf;
+}
 \end{lstlisting}
 
 \section{Entités JPA}

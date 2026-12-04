@@ -11,6 +11,9 @@
 \rtitleslide{5}{Mapping objet-relationnel avec JPA}
 
 
+% ================================================================
+\section{Entit\'es et mapping}
+
 \begin{frame}[fragile]
 	\frametitle{Inconvénients de JDBC}
 	Obligation d'écrire :
@@ -120,82 +123,160 @@ public class Compte {
 \end{frame}
 
 %-------------------------------------------------
-\begin{frame}[fragile]{Cl\'es et types}
-  \textbf{Qui choisit la cl\'e ?}
-  \begin{itemize}\small
-    \item L'application (\texttt{numClient}, \texttt{numCompte} dans vos TP) : \texttt{@Id} seul
-    \item La base (\texttt{numOperation}, colonne \texttt{GENERATED \ldots{} AS IDENTITY} depuis le TP4) :
+\begin{frame}[fragile]{Qui choisit la valeur de la cl\'e ?}
+  \begin{itemize}
+    \item Un \textbf{compte} : l'application choisit le num\'ero (\texttt{new Compte(42, \ldots)}) :
+      \texttt{@Id} seul, comme sur la diapo pr\'ec\'edente
+    \item Une \textbf{op\'eration} : la base choisit le num\'ero (colonne \texttt{GENERATED \ldots{} AS IDENTITY} depuis le TP4).
+      Il faut le dire \`a JPA :
+  \end{itemize}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 @Id
 @GeneratedValue(strategy = GenerationType.IDENTITY)
-@Column(name = "numOperation")
-private Integer numOperation;                  // rempli par persist()
+private Integer numOperation;
+
+Operation op = new Operation(compte, "DEPOT", new BigDecimal("50"));
+em.persist(op);
+System.out.println(op.getNumOperation());      // le numero choisi par la base
 \end{lstlisting}
-    \item \alert{Pas} \texttt{GenerationType.AUTO} : sur PostgreSQL, Hibernate cherche alors une s\'equence
+  \begin{itemize}
+    \item Apr\`es \texttt{persist}, l'objet contient le num\'ero attribu\'e par la base
+    \item \alert{Pas} \texttt{GenerationType.AUTO} : sur PostgreSQL, Hibernate chercherait une s\'equence
       \texttt{Operation\_SEQ}, qui n'existe pas
   \end{itemize}
-  \textbf{Types Java associ\'es sans annotation suppl\'ementaire}
-  \begin{itemize}\small
-    \item \texttt{int}/\texttt{Integer}, \texttt{long}, \texttt{boolean}, \texttt{String}, \texttt{BigDecimal} (montants),
-      \texttt{LocalDate}/\texttt{LocalDateTime} (dates), les \texttt{enum} (avec \texttt{@Enumerated})
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}{Quels types Java pour les colonnes ?}
+  \begin{center}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Colonne SQL & Type Java \\
+    \midrule
+    \texttt{INT} & \texttt{int}, ou \texttt{Integer} si la colonne peut \^etre \texttt{NULL} \\
+    \texttt{VARCHAR} & \texttt{String} \\
+    \texttt{NUMERIC(12,2)} & \texttt{BigDecimal} (jamais \texttt{double} pour un montant, chapitre 2) \\
+    \texttt{DATE} & \texttt{LocalDate} \\
+    \texttt{BOOLEAN} & \texttt{boolean} \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{2mm}
+  \begin{itemize}
+    \item Aucune annotation n\'ecessaire pour ces types
     \item Ancien code : \texttt{java.util.Date} avec \texttt{@Temporal} ; d\'epr\'eci\'e, pr\'ef\'erez \texttt{LocalDate}
   \end{itemize}
 \end{frame}
 
 %-------------------------------------------------
-\begin{frame}[fragile]{\texttt{persistence.xml} : l'unit\'e de persistance}
+% ================================================================
+\section{L'\texttt{EntityManager}}
+
+\begin{frame}{L'unit\'e de persistance}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \begin{itemize}\small
+        \item Une \textbf{unit\'e de persistance} porte un nom (\texttt{banquePU}) et regroupe :
+          \begin{itemize}\small
+            \item la liste des \textbf{entit\'es} \`a g\'erer ;
+            \item les \textbf{options} de l'impl\'ementation (Hibernate) ;
+            \item la \textbf{connexion} \`a la base (URL, utilisateur, mot de passe).
+          \end{itemize}
+        \item Entit\'es et options : fichier \texttt{META-INF/persistence.xml}, emplacement impos\'e par JPA
+          (avec Maven : dans \texttt{src/main/resources/}, copi\'e dans le classpath \`a la compilation)
+        \item Connexion : lue dans le \texttt{.env} (TP2) et pass\'ee par le code, pour ne pas \'ecrire le mot de passe
+          dans un fichier versionn\'e
+        \item Ensemble, ils remplacent \texttt{BaseDeDonnees.getConnection()} du TP4
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \begin{tikzpicture}[
+          box/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\scriptsize,
+                      align=center, inner sep=4pt},
+          arrow/.style={->, >=stealth', thick, qamuted},
+          lab/.style={font=\scriptsize, text=qamuted}]
+        \node[box, draw=qaaccent2, fill=qapanelalt, minimum width=2.4cm] (pu) at (-1.3,2.7)
+          {\texttt{persistence.xml}\\[1pt]\textbf{\texttt{banquePU}}\\entit\'es + options};
+        \node[box, draw=qaaccent2, fill=qapanelalt, minimum width=2.4cm] (env) at (1.3,2.7)
+          {\texttt{.env}\\[1pt]URL, utilisateur,\\mot de passe};
+        \node[box, minimum width=4.2cm] (emf) at (0,0.9) {\texttt{EntityManagerFactory}\\(une pour toute l'application)};
+        \node[box, minimum width=4.2cm] (em) at (0,-0.6) {\texttt{EntityManager}\\(un par traitement)};
+        \draw[arrow] (pu.south) -- (emf.north -| pu.south);
+        \draw[arrow] (env.south) -- (emf.north -| env.south);
+        \node[lab, fill=qabg, inner sep=1pt] at (0,1.75) {\texttt{createEntityManagerFactory(\ldots)}};
+        \draw[arrow] (emf) -- node[lab, right] {\texttt{createEntityManager()}} (em);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Le fichier \texttt{persistence.xml}}
 \begin{lstlisting}[language=xml,basicstyle=\lstcode\scriptsize]
-<!-- src/main/resources/META-INF/persistence.xml (extrait) -->
-<persistence-unit name="banquePU" transaction-type="RESOURCE_LOCAL">
-  <class>com.votreprojet.model.Client</class>   <!-- les entites -->
+<persistence-unit name="banquePU">
+  <class>com.votreprojet.model.Client</class>        <!-- les entites -->
   <class>com.votreprojet.model.Compte</class>
   <class>com.votreprojet.model.Operation</class>
   <properties>
-    <property name="jakarta.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/banque_db"/>
-    <property name="jakarta.persistence.jdbc.user" value="user"/>
-    <property name="jakarta.persistence.jdbc.password" value="password"/>
-    <property name="hibernate.hbm2ddl.auto" value="validate"/>
+    <property name="hibernate.hbm2ddl.auto" value="validate"/>  <!-- verifie le mapping au demarrage -->
     <property name="hibernate.show_sql" value="true"/>   <!-- affiche le SQL genere -->
   </properties>
 </persistence-unit>
 \end{lstlisting}
-  \begin{center}\scriptsize
-  \begin{tabular}{@{}ll@{}}
-    \toprule
-    \texttt{hibernate.hbm2ddl.auto} & au d\'emarrage, Hibernate\ldots \\
-    \midrule
-    \texttt{create} & \alert{supprime} et recr\'ee les tables : toutes les donn\'ees sont perdues \\
-    \texttt{update} & ajoute les tables et colonnes manquantes, sans rien supprimer \\
-    \texttt{validate} & v\'erifie que les entit\'es correspondent aux tables, sans rien modifier (\textbf{nos TP}) \\
-    \texttt{none} & ne fait rien \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
+  {\footnotesize \alert{N'utilisez pas} \texttt{hbm2ddl.auto = create} (fr\'equent dans les tutoriels) : il efface les tables et leurs donn\'ees.}\\[1mm]
+  \textbf{Pas de mot de passe dans un fichier versionn\'e} : comme au TP2, il vient du \texttt{.env}.
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+Dotenv env = Dotenv.load();                          // lit le .env (jamais versionne)
+EntityManagerFactory emf = Persistence.createEntityManagerFactory("banquePU", Map.of(
+    "jakarta.persistence.jdbc.url",      env.get("DB_URL"),
+    "jakarta.persistence.jdbc.user",     env.get("DB_USER"),
+    "jakarta.persistence.jdbc.password", env.get("DB_PASSWORD")));
+\end{lstlisting}
 \end{frame}
 
 
+
 %-------------------------------------------------
-\begin{frame}[fragile]{\texttt{EntityManager} et transaction}
+\begin{frame}[fragile]{Lire : pas besoin de transaction}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-EntityManagerFactory emf = Persistence.createEntityManagerFactory("banquePU");  // une fois
-EntityManager em = emf.createEntityManager();                                   // par traitement
+EntityManagerFactory emf = ...;                  // une fois (diapo precedente)
+EntityManager em = emf.createEntityManager();    // un par traitement
+Compte c = em.find(Compte.class, 1);             // SELECT par la cle primaire
+System.out.println(c.getSolde());
+em.close();
+\end{lstlisting}
+  \begin{itemize}
+    \item \texttt{find} renvoie \texttt{null} si la ligne n'existe pas
+    \item Les requ\^etes JPQL de lecture (plus loin) fonctionnent aussi sans transaction
+    \item Comme au chapitre 2, on met quand m\^eme plusieurs lectures dans une transaction si elles doivent voir
+      un \'etat coh\'erent de la base
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{\'Ecrire : transaction obligatoire}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+EntityManager em = emf.createEntityManager();
 EntityTransaction tx = em.getTransaction();
 try {
     tx.begin();
-    Compte c = em.find(Compte.class, 1);           // SELECT par la cle primaire (null si absent)
-    c.setSolde(c.getSolde().add(new BigDecimal("50")));   // pas d'appel : UPDATE au commit
-    em.persist(new Operation(c, "DEPOT", new BigDecimal("50")));   // INSERT
+    Compte c = em.find(Compte.class, 1);
+    c.setSolde(c.getSolde().add(new BigDecimal("50")));             // pas d'appel : UPDATE au commit
+    em.persist(new Operation(c, "DEPOT", new BigDecimal("50")));    // INSERT
     tx.commit();
-} catch (RuntimeException e) {
-    if (tx.isActive()) tx.rollback();
-    throw e;
+} catch (RuntimeException e) {          // exceptions JPA et metier : toutes non verifiees
+    if (tx.isActive()) tx.rollback();   // on annule...
+    throw e;                            // ...et on previent l'appelant
 } finally {
     em.close();
 }
 \end{lstlisting}
   \begin{itemize}\small
-    \item \texttt{find} (lire), \texttt{persist} (ajouter), \texttt{remove} (supprimer) ; \textbf{pas} de m\'ethode \og update \fg{}
-    \item Le SQL est envoy\'e au plus tard au \texttt{commit}, dans la transaction
+    \item \texttt{persist} (ajouter), \texttt{remove} (supprimer) ; \textbf{pas} de m\'ethode \og update \fg{}
+    \item Le SQL est envoy\'e au plus tard au \texttt{commit}
+    \item \alert{Sans transaction}, \texttt{persist} et les modifications ne l\`event aucune erreur mais ne sont
+      \textbf{jamais \'ecrites} ; \texttt{flush} et \texttt{UPDATE} JPQL l\`event \texttt{TransactionRequiredException}
   \end{itemize}
 \end{frame}
 
@@ -209,14 +290,16 @@ try {
           arrow/.style={->, >=stealth', thick, qamuted},
           lab/.style={font=\scriptsize, text=qamuted}]
         \node[st] (new) at (0,2.4) {nouvelle};
-        \node[st, draw=qaaccent2, fill=qapanelalt] (man) at (0,0.8) {\textbf{g\'er\'ee}};
-        \node[st] (det) at (3.4,0.8) {d\'etach\'ee};
+        \node[cylinder, shape border rotate=90, aspect=0.25, draw=qamuted, dashed, fill=qabg, text=qamuted,
+              font=\scriptsize, minimum width=1.8cm, minimum height=0.9cm, align=center] (db) at (3.6,2.4) {base de\\donn\'ees};
+        \node[st, draw=qaaccent2, fill=qapanelalt] (man) at (1.8,0.8) {\textbf{g\'er\'ee}};
         \node[st] (rem) at (0,-0.8) {supprim\'ee};
-        \draw[arrow] (new) -- node[lab, left] {\texttt{persist}} (man);
-        \draw[arrow] (man.north east) to[bend left=15] node[lab, above] {\texttt{close}} (det.north west);
-        \draw[arrow] (det.south west) to[bend left=15] node[lab, below] {\texttt{merge}} (man.south east);
-        \draw[arrow] (man) -- node[lab, left] {\texttt{remove}} (rem);
-        \node[lab] at (3.4,2.4) {\texttt{find}, requ\^ete $\rightarrow$ g\'er\'ee};
+        \node[st] (det) at (3.6,-0.8) {d\'etach\'ee};
+        \draw[arrow] (new.south) -- node[lab, left] {\texttt{persist}} (man.north west);
+        \draw[arrow] (db.south) -- node[lab, right=2mm, align=left] {\texttt{find},\\requ\^ete JPQL} (man.north east);
+        \draw[arrow] (man.south west) -- node[lab, left] {\texttt{remove}} (rem.north);
+        \draw[arrow] (man.south east) to[bend left=20] node[lab, right] {\texttt{close}} (det.north);
+        \draw[arrow] (det.north west) to[bend left=20] node[lab, left] {\texttt{merge}} (man.south);
       \end{tikzpicture}
     \end{column}
     \begin{column}{0.47\textwidth}
@@ -233,6 +316,9 @@ try {
 
 
 %-------------------------------------------------
+% ================================================================
+\section{Relations entre entit\'es}
+
 \begin{frame}[fragile]{Relation 1:n : un compte, ses op\'erations}
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
@@ -330,6 +416,9 @@ em.createQuery("SELECT DISTINCT c FROM Client c LEFT JOIN FETCH c.comptes", Clie
 
 
 %-------------------------------------------------
+% ================================================================
+\section{Requ\^etes et couches}
+
 \begin{frame}[fragile]{JPQL : des requ\^etes sur les entit\'es}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 List<Compte> comptes = em.createQuery(
