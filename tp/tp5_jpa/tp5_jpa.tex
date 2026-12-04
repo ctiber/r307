@@ -227,6 +227,7 @@ public class CompteDAOJpa extends AbstractDAOJpa<Compte, Integer> implements Com
 On se limite aux entit\'es \textbf{Client}, \textbf{Compte} et \textbf{Operation}. Les entit\'es
 \texttt{Agent} et \texttt{Agence} sont facultatives : si vous les \'ecrivez, ajoutez-les \`a \texttt{persistence.xml},
 ainsi que la relation \texttt{@ManyToOne} vers \texttt{Agent} dans \texttt{Client} (colonne \texttt{numAgent}).
+Les parties marqu\'ees \textbf{facultatif} se font si vous avez le temps : elles ne sont pas exig\'ees au rendu.
 \end{infobox}
 
 \begin{exobox}{Entit\'es et configuration (1\textsuperscript{re} s\'eance)}
@@ -245,7 +246,7 @@ ainsi que la relation \texttt{@ManyToOne} vers \texttt{Agent} dans \texttt{Clien
   \item Extrayez les interfaces \texttt{ClientDAO}, \texttt{CompteDAO}, \texttt{OperationDAO} (voir plus haut).
   \item \'Ecrivez \texttt{ClientDAOJpa}, \texttt{CompteDAOJpa} et \texttt{OperationDAOJpa}. Pour \texttt{trouverParClient},
         \'ecrivez une requ\^ete JPQL qui suit la relation (\texttt{JOIN cl.comptes}), sans nommer la table \texttt{Compte\_Client}.
-  \item \'Ecrivez \texttt{BanqueServiceJpa} : m\^emes m\'ethodes que \texttt{BanqueService}, mais chaque traitement cr\'ee un
+  \item \'Ecrivez \texttt{BanqueServiceJpa} avec \texttt{ficheClient} et \texttt{virer} : m\^emes r\`egles que \texttt{BanqueService}, mais chaque traitement cr\'ee un
         \texttt{EntityManager} et les DAO JPA, et g\`ere la transaction avec \texttt{EntityTransaction}.
         Construisez les DTO \textbf{avant} \texttt{em.close()} (diapo \og Lire avant \texttt{em.close()} \fg{}) :
         sinon, lire une collection \texttt{LAZY} l\`eve une \texttt{LazyInitializationException}.
@@ -254,28 +255,32 @@ ainsi que la relation \texttt{@ManyToOne} vers \texttt{Agent} dans \texttt{Clien
 \end{enumerate}
 \end{exobox}
 
-\subsection{Bonus : observer le problème \og N+1 \fg}
+\section{Pour aller plus loin (facultatif)}
+
+\begin{itemize}
+  \item Si vous avez fait la partie facultative du TP4 : \texttt{releve} dans \texttt{BanqueServiceJpa}, et les tests
+        suppl\'ementaires relanc\'es sur ce service.
+  \item Les entit\'es \texttt{Agent} et \texttt{Agence} (voir l'encadr\'e \og P\'erim\`etre du TP \fg{}).
+  \item Un \texttt{Dockerfile} pour l'application, et son service dans \texttt{docker-compose.yml}.
+\end{itemize}
+
+\subsection*{Observer le problème \og N+1 \fg}
 \begin{enumerate}
 \item Vérifier que l'affichage des requêtes SQL générées est activé dans \texttt{persistence.xml}
       (propriétés \texttt{hibernate.show\_sql} et \texttt{hibernate.format\_sql} à \texttt{true}, voir plus haut).
-\item Charger tous les clients (\texttt{SELECT c FROM Client c}), puis parcourir la liste et afficher le nombre de comptes de chaque client.
+\item Charger tous les clients (\texttt{SELECT c FROM Client c}), puis afficher le nombre de comptes de chacun.
       Combien de requêtes SQL sont envoyées pour $N$ clients ?
 \item Réécrire la requête avec \texttt{JOIN FETCH} (\texttt{SELECT DISTINCT c FROM Client c LEFT JOIN FETCH c.comptes}) et compter à nouveau.
       Comparez avec le N+1 \og \`a la main \fg{} en JDBC (TP3, exercice 7 ; TP4, partie facultative) : ici, votre code
       ne contient aucune boucle de requ\^etes, c'est le chargement paresseux qui les envoie.
 \end{enumerate}
 
-\section{Livrables}
+\section{Rendu}
 \begin{itemize}
 \item Un dépôt Git sur le GitLab de l'UBS (\url{https://forgens.univ-ubs.fr/gitlab/}) contenant votre code source.
-\item Un rapport (fichier Markdown ou PDF) expliquant :
-  \begin{itemize}
-  \item Les choix techniques que vous avez faits.
-  \item Les difficultés rencontrées et comment vous les avez résolues.
-  \item Les différences entre vos DAO JDBC (TP4) et JPA : requêtes écrites ou générées, ce qui a changé dans le service.
-  \end{itemize}
-\item Un fichier Dockerfile et docker-compose.yml mis à jour.
-\item Un fichier README.md expliquant comment construire et exécuter votre application.
+\item Dans le README : comment construire et exécuter l'application, et les différences entre vos DAO JDBC (TP4)
+      et JPA (requêtes écrites ou générées, lignes du service qui ont changé).
+\item Les tests passent avec \texttt{mvn test} sur les deux services.
 \end{itemize}
 
 \end{document}
