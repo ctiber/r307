@@ -14,8 +14,8 @@
 \rtitleslide{7}{Programmer dans la base : proc\'edures, exceptions, curseurs, triggers}
 
 \begin{frame}{Avant de commencer}
-  \begin{alertblock}{La syntaxe de base est dans le TP6}
-    Le \textbf{mini-tutoriel PL/pgSQL} du sujet de TP6 pr\'esente la syntaxe : structure d'une proc\'edure,
+  \begin{alertblock}{La syntaxe de base est dans le TP7}
+    Le \textbf{mini-tutoriel PL/pgSQL} du sujet de TP7 pr\'esente la syntaxe : structure d'une proc\'edure,
     \texttt{DECLARE}, \texttt{SELECT \ldots{} INTO}, \texttt{IF}, \texttt{RAISE EXCEPTION}, curseur simple,
     fonction de trigger, \texttt{OLD}/\texttt{NEW}, \texttt{CREATE TRIGGER}. Le sujet liste aussi des
     exemples de proc\'edures et de triggers pour l'application bancaire.
@@ -52,7 +52,7 @@
     \end{tabular}
   \end{datacard}
   \vspace{1mm}
-  {\small\color{qamuted} Le sujet du TP6 liste les avantages des proc\'edures et triggers ; ce tableau rappelle qu'ils ont aussi un prix.}
+  {\small\color{qamuted} Le sujet du TP7 liste les avantages des proc\'edures et triggers ; ce tableau rappelle qu'ils ont aussi un prix.}
 \end{frame}
 
 \begin{frame}[fragile]{La r\`egle de l'outil le plus simple}
@@ -62,7 +62,7 @@
     \item \textbf{Proc\'edure} pour une op\'eration m\'etier compl\`ete et nomm\'ee (virement, cl\^oture)
   \end{enumerate}
   \vspace{2mm}
-  \begin{exampleblock}{Exemple : \og interdire un solde n\'egatif \fg{} (liste d'exemples du TP6)}
+  \begin{exampleblock}{Exemple : \og interdire un solde n\'egatif \fg{} (liste d'exemples du TP7)}
     Un trigger fonctionne, mais une contrainte suffit, est plus rapide et ne peut pas \^etre oubli\'ee :
 \begin{lstlisting}[language=SQL]
 ALTER TABLE Compte ADD CONSTRAINT chk_solde CHECK (solde >= 0);
@@ -90,7 +90,7 @@ ALTER TABLE Compte ADD CONSTRAINT chk_solde CHECK (solde >= 0);
   \end{datacard}
   \vspace{2mm}
   \begin{itemize}
-    \item Le relev\'e de compte du TP6 est une \textbf{fonction} (on l'interroge avec \texttt{SELECT}) ; le virement est une \textbf{proc\'edure}
+    \item Le relev\'e de compte du TP7 est une \textbf{fonction} (on l'interroge avec \texttt{SELECT}) ; le virement est une \textbf{proc\'edure}
   \end{itemize}
 \end{frame}
 
@@ -294,7 +294,7 @@ NOTICE:  etat=23505 contrainte=compte_pkey msg=duplicate key value violates uniq
   \end{itemize}
   \begin{block}{Mais d'abord : peut-on l'\'ecrire en une requ\^ete ?}
     \begin{itemize}
-      \item Exercice 3 du TP6 : le relev\'e avec curseur et la version \texttt{sum(\ldots) OVER (\ldots)} donnent le m\^eme r\'esultat
+      \item Exercice 3 du TP7 : le relev\'e avec curseur et la version \texttt{sum(\ldots) OVER (\ldots)} donnent le m\^eme r\'esultat
       \item Une requ\^ete ensembliste laisse l'optimiseur choisir (index, parall\'elisme) ; une boucle impose l'ordre et le d\'etail
       \item Curseur justifi\'e : d\'ecision diff\'erente pour chaque ligne, appel d'autres proc\'edures, validation par lots
     \end{itemize}
@@ -390,7 +390,7 @@ CREATE TRIGGER compte_audit AFTER INSERT OR UPDATE OR DELETE ON Compte
 CREATE TRIGGER client_audit AFTER INSERT OR UPDATE OR DELETE ON Client
   FOR EACH ROW EXECUTE FUNCTION trg_audit();       -- meme fonction
 \end{lstlisting}
-  {\small Une seule fonction, r\'eutilis\'ee par toutes les tables, contre une fonction par table dans l'exercice 2 du TP6.
+  {\small Une seule fonction, r\'eutilis\'ee par toutes les tables, contre une fonction par table dans l'exercice 2 du TP7.
   Garde l'\'etat avant/apr\`es, l'auteur et la date (AC24.02 : int\'egrit\'e et tra\c{c}abilit\'e).}
 \end{frame}
 

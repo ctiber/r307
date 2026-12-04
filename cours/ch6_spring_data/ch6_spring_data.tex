@@ -35,7 +35,7 @@
       JDBC (ch.\,1) & SQL, \texttt{PreparedStatement}, mapping \`a la main & --- \\
       DAO (ch.\,5) & une classe par table, SQL ou JPQL & --- \\
       JPA (ch.\,4) & entit\'es annot\'ees, JPQL & le SQL CRUD \\
-      Repository (TP5) & une interface \textbf{m\'etier} + son impl\'ementation JPA & le SQL CRUD \\
+      Repository (TP6) & une interface \textbf{m\'etier} + son impl\'ementation JPA & le SQL CRUD \\
       \alert{Spring Data} & \alert{l'interface seulement} & le SQL \textbf{et} l'impl\'ementation \\
       \bottomrule
     \end{tabular}
@@ -109,7 +109,7 @@ public List<Client> findByVille(String v) {
         \item[$\Rightarrow$] Un framework peut l'\'ecrire \`a notre place : \alert{Spring Data}
       \end{itemize}
       \vspace{2mm}
-      {\small\color{qamuted} Dans le TP5, vous \'ecrivez cette impl\'ementation \`a la main pour comprendre ce que Spring Data g\'en\`ere.}
+      {\small\color{qamuted} Dans le TP6, vous \'ecrivez cette impl\'ementation \`a la main pour comprendre ce que Spring Data g\'en\`ere.}
     \end{column}
   \end{columns}
 \end{frame}
@@ -145,7 +145,7 @@ spring.jpa.show-sql=true
       \begin{itemize}
         \item Plus de \texttt{persistence.xml} ni d'\texttt{EntityManagerFactory} \`a cr\'eer
         \item Pool de connexions (HikariCP) fourni
-        \item Les entit\'es JPA du chapitre 4 sont r\'eutilis\'ees telles quelles
+        \item Les entit\'es JPA du chapitre 5 sont r\'eutilis\'ees telles quelles
       \end{itemize}
     \end{column}
   \end{columns}
@@ -215,7 +215,7 @@ int debiter(@Param("num") int num, @Param("m") BigDecimal m);         // nb de l
   \end{itemize}
 \end{frame}
 
-\begin{frame}[fragile]{Projections : ne charger que l'utile (DTO, chapitre 5)}
+\begin{frame}[fragile]{Projections : ne charger que l'utile (DTO, chapitre 4)}
 \begin{lstlisting}[language=Java]
 public interface ClientResume {          // projection : seulement des getters
   String getNomClient();

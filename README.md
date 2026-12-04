@@ -4,7 +4,7 @@
 
 ```
 cours/ch1_jdbc … ch7_plpgsql     diapos (beamer), un dossier par chapitre ; code/ et img/ éventuels
-tp/tp1_jdbc … tp6_plpgsql         sujets de TP ; code/ fourni
+tp/tp1_jdbc … tp7_plpgsql         sujets de TP ; code/ fourni
 latex/common/                    préambules communs (diapos, TP) et logos
 docs/                            plan prévisionnel (plan_cours.odt/.pdf)
 ```
@@ -20,9 +20,10 @@ cd cours/ch1_jdbc && latexmk -pdf ch1_jdbc.tex
 | 1 JDBC | TP1 JDBC : tables de base, CRUD |
 | 2 Transactions et concurrence | TP2 Contraintes, transactions, concurrence |
 | 3 Index et optimisation | TP3 Index |
-| 4 JPA, 5 DAO/DTO | TP4 JPA + DAO/DTO |
-| 6 Repository et Spring Data | TP5 Repository |
-| 7 PL/pgSQL : procédures, exceptions, curseurs, triggers | TP6 Procédures stockées et triggers |
+| 4 DAO/DTO | TP4 DAO/DTO (JDBC) |
+| 5 JPA | TP5 JPA |
+| 6 Repository et Spring Data | TP6 Repository |
+| 7 PL/pgSQL : procédures, exceptions, curseurs, triggers | TP7 Procédures stockées et triggers |
 
 Équipe : Chouki Tibermacine (Gr A et Gr B) · Selena Lamari (Gr C).
 
@@ -34,11 +35,11 @@ Pas de CM : toutes les séances sont des TD. Les parties de cours (chapitres) so
 | Gr B | 3 | 3 | 2 | 2 | 5 | 3 |
 | Gr C | 3 | 3 | 3 | 3 | 3 | 3 |
 
-La colonne « Sem. » du tableau ci-dessous suit les groupes A et B. Le groupe C suit l'ordre du groupe A (Index en séance 9, semaine 49) ; seule sa séance 12 (TP4 2/3) tombe en semaine 50 au lieu de 51.
+La colonne « Sem. » du tableau ci-dessous suit les groupes A et B. Le groupe C suit l'ordre du groupe A (Index en séance 9, semaine 49) ; seule sa séance 12 (Ch. 5 JPA + début TP5) tombe en semaine 50 au lieu de 51.
 
 ## Répartition des 18 séances (1h30)
 
-Chapitres : 1 JDBC · 2 Transactions et concurrence · 3 Index et optimisation · 4 JPA · 5 DAO/DTO · 6 Repository et Spring Data · 7 Procédures stockées, curseurs, triggers.
+Chapitres : 1 JDBC · 2 Transactions et concurrence · 3 Index et optimisation · 4 DAO/DTO · 5 JPA · 6 Repository et Spring Data · 7 Procédures stockées, curseurs, triggers.
 
 | Gr A | Gr B | Gr C | Sem. | Contenu | Supports |
 |---|---|---|---|---|---|
@@ -51,24 +52,26 @@ Chapitres : 1 JDBC · 2 Transactions et concurrence · 3 Index et optimisation �
 | 7 | 7 | 7 | 49 (30/11) | TP2 (2/3) : table associative, gestion des exceptions | tp/tp2_transactions |
 | 8 | 8 | 8 | 49 | TP2 (3/3) : concurrence d'accès (psql à deux terminaux, puis Java) | tp/tp2_transactions |
 | 9 | — | 9 | 49 | Gr A et C : Ch. 3 Index (30 min) + TP3 Index (1 h) | cours/ch3_index, tp/tp3_index |
-| 10 | 9 | 10 | 50 (07/12) | Ch. 4 JPA | cours/ch4_jpa |
-| 11 | 10 | 11 | 50 | **Quiz 1** (15 min) + Ch. 5 DAO/DTO (30 min) + début TP4 | cours/ch5_dao_dto, tp/tp4_jpa_dao_dto |
+| 10 | 9 | 10 | 50 (07/12) | Ch. 4 DAO/DTO (45 min) + TP4 (1/2) : DAO par table, DTO | cours/ch4_dao_dto, tp/tp4_dao_dto |
+| 11 | 10 | 11 | 50 | TP4 (2/2) : service et frontière de transaction + rendu | tp/tp4_dao_dto |
 | — | 11 | — | 51 (14/12) | Gr B : Ch. 3 Index (30 min) + TP3 Index (1 h) | cours/ch3_index, tp/tp3_index |
-| 12 | 12 | 12 (sem. 50) | 51 | TP4 (2/3) : entités Client/Compte/Operation + DAO | tp/tp4_jpa_dao_dto |
-| 13 | 13 | 13 | 51 | TP4 (3/3) : DTO, service, tests + rendu (bonus N+1) | tp/tp4_jpa_dao_dto |
-| 14 | 14 | 14 | 51 | Ch. 6 Repository et Spring Data (45 min) + début TP5 | cours/ch6_spring_data, tp/tp5_repository |
-| 15 | 15 | 15 | 51 | TP5 Repository | tp/tp5_repository |
-| 16 | 16 | 16 | 02 (04/01) | **Quiz 2** (15 min) + Ch. 7 Procédures stockées, curseurs, exceptions, triggers | cours/ch7_plpgsql |
-| 17 | 17 | 17 | 02 | TP6 (1/2) : virement (exceptions, appel JDBC), curseurs | tp/tp6_plpgsql |
-| 18 | 18 | 18 | 02 | TP6 (2/2) : triggers + rendu final | tp/tp6_plpgsql |
+| 12 | 12 | 12 (sem. 50) | 51 | Ch. 5 JPA (45 min) + TP5 (1/2) : configuration, entités | cours/ch5_jpa, tp/tp5_jpa |
+| 13 | 13 | 13 | 51 | TP5 (2/2) : DAO en JPA + rendu (bonus N+1) | tp/tp5_jpa |
+| 14 | 14 | 14 | 51 | Ch. 6 Repository et Spring Data (45 min) + début TP6 | cours/ch6_spring_data, tp/tp6_repository |
+| 15 | 15 | 15 | 51 | TP6 Repository | tp/tp6_repository |
+| 16 | 16 | 16 | 02 (04/01) | Ch. 7 Procédures stockées, curseurs, exceptions, triggers | cours/ch7_plpgsql |
+| 17 | 17 | 17 | 02 | TP7 (1/2) : virement (exceptions, appel JDBC), curseurs | tp/tp7_plpgsql |
+| 18 | 18 | 18 | 02 | TP7 (2/2) : triggers + rendu final | tp/tp7_plpgsql |
+
+**Quiz** : un seul, à la fin du cours, le vendredi 08/01.
 
 Volume : 27 h encadrées (PN : 24 h dont 14 h TP).
 
 ## Couverture du programme national
 | Savoir de référence | Où |
 |---|---|
-| SQL intégré (JDBC, JPA, Spring) | Ch. 1, 4, 5, 6 ; TP1 à TP5 |
-| Procédures, curseurs, triggers, exceptions | Ch. 7 ; TP6 (ex. 1 à 3) |
-| Transactions et concurrence d'accès | Ch. 2 ; TP2 partie 3 ; TP6 |
-| Persistance des données | Ch. 4 à 6 ; TP4, TP5 |
-| Index et optimisation | Ch. 3 ; TP3 Index ; bonus N+1 du TP4 |
+| SQL intégré (JDBC, JPA, Spring) | Ch. 1, 4, 5, 6 ; TP1 à TP6 |
+| Procédures, curseurs, triggers, exceptions | Ch. 7 ; TP7 (ex. 1 à 3) |
+| Transactions et concurrence d'accès | Ch. 2 ; TP2 partie 3 ; TP4 (service) ; TP7 |
+| Persistance des données | Ch. 4 à 6 ; TP4 à TP6 |
+| Index et optimisation | Ch. 3 ; TP3 Index ; bonus N+1 du TP5 |

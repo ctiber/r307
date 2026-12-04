@@ -9,7 +9,7 @@
 
 \begin{document}
 	
-	\rtitleslide{5}{Patrons DAO et DTO}
+	\rtitleslide{4}{Patrons DAO et DTO}
 
 
 \begin{frame}{Introduction}
@@ -119,7 +119,7 @@ public void virer(int src, int dst, BigDecimal montant) throws SQLException {
   }
 }
 \end{lstlisting}
-  {\small\color{qamuted} Avec JPA ou Spring : m\^eme principe (\texttt{EntityTransaction}, puis \texttt{@Transactional} sur le service).}
+  {\small\color{qamuted} M\^eme principe avec JPA (chapitre 5, \texttt{EntityTransaction}) et Spring (chapitre 6, \texttt{@Transactional} sur le service).}
 \end{frame}
 
 \begin{frame}[fragile]{Gestion des exceptions}
@@ -174,7 +174,7 @@ public UserDTO getUserById(int id) {
         \node[layer, fill=qapanel, below=of dao] (db) {Base de données};
 
         \node[layer, right=of service, draw=qaaccent2, fill=qapanelalt] (dto) {DTO};
-        \node[layer, right=of dao, draw=qaaccent2, fill=qapanelalt] (entity) {Entité JPA};
+        \node[layer, right=of dao, draw=qaaccent2, fill=qapanelalt] (entity) {Entité};
 
         \draw[arrow] (api) -- node[above] {requête} (service);
         \draw[arrow] (service) -- node[above] {DTO} (dto);
@@ -289,7 +289,7 @@ src/
                     \item \texttt{config/}: Configuration de l'application.
                     \item \texttt{controller/}: Contrôleurs pour les requêtes HTTP.
                     \item \texttt{service/}: Logique métier.
-                    \item \texttt{model/entity/}: Entités JPA.
+                    \item \texttt{model/entity/}: Entités (une classe par table).
                     \item \texttt{model/dao/}: Accès aux données.
                     \item \texttt{model/dto/}: Objets de transfert de données.
                     \item \texttt{model/exception/}: Exceptions personnalisées.
@@ -308,9 +308,9 @@ src/
         \begin{itemize}
             \item \textbf{Contrôleurs} : Gèrent les requêtes HTTP (API REST ou MVC).
             \item \textbf{Services} : Contiennent la \textbf{logique métier} et utilisent les DAO.
-            \item \textbf{DAO} : Encapsulent les \textbf{requêtes SQL/JPA} et l'accès aux données.
+            \item \textbf{DAO} : Encapsulent les \textbf{requêtes SQL} et l'accès aux données.
             \item \textbf{DTO} : Transfèrent les données entre couches \textbf{sans logique métier}.
-            \item \textbf{Entités} : Représentent les \textbf{tables de la base de données} (JPA).
+            \item \textbf{Entités} : Représentent les \textbf{lignes des tables} (\texttt{Client}, \texttt{Compte}\ldots).
         \end{itemize}
     \end{block}
 \end{frame}
@@ -320,7 +320,7 @@ src/
 
     \begin{alertblock}{Règles à respecter}
         \begin{itemize}
-            \item Ne \textbf{jamais} exposer les entités JPA directement dans une API.
+            \item Ne \textbf{jamais} exposer les entités (le modèle de la base) directement dans une API.
             \item Utiliser des \textbf{DTO} pour les réponses API.
             \item Gérer les \textbf{transactions} au niveau des services.
             \item \textbf{Injecter les dépendances} (ex : \texttt{@Autowired} avec Spring).
