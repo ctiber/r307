@@ -1,371 +1,279 @@
 \documentclass[aspectratio=169,10pt]{beamer}
 \input{../../latex/common/r307-slides-preamble.tex}
 \graphicspath{{../../latex/common/assets/}}
-\usepackage{dirtree}
 
 \title{Patrons DAO et DTO}
 \author[C. Tibermacine]{Selena Lamari et Chouki Tibermacine}
 \date{}
 
 \begin{document}
-	
-	\rtitleslide{4}{Patrons DAO et DTO}
 
+\rtitleslide{4}{Patrons DAO et DTO}
 
-\begin{frame}{Introduction}
-    \begin{block}{DAO (Data Access Object)}
-        \begin{itemize}
-            \item Séparation de la logique métier et de l'accès aux données.
-            \item Fournit une interface unifiée pour accéder à une source de données (BDD, fichiers, etc.).
-        \end{itemize}
-    \end{block}
-    \begin{block}{DTO (Data Transfer Object)}
-        \begin{itemize}
-            \item Objet simple utilisé pour transférer des données entre processus ou couches.
-            \item Réduit le nombre d'appels réseau en regroupant les données.
-        \end{itemize}
-    \end{block}
-\end{frame}
-
-\begin{frame}[fragile]{Exemple DAO en Java (JDBC)}
-    \begin{exampleblock}{Interface DAO}
-        \begin{lstlisting}[language=Java]
-public interface UserDAO {
-    void addUser(User user);
-    User getUser(int id);
-    List<User> getAllUsers();
-}
-        \end{lstlisting}
-    \end{exampleblock}
-\end{frame}
-
-\begin{frame}[fragile]{Exemple DAO en Java (Implémentation JDBC)}
-        \begin{lstlisting}[language=Java]
-public class UserDAOImpl implements UserDAO {
- private Connection connection;
- public UserDAOImpl(Connection connection) {
-  this.connection = connection;
- }
- @Override
- public void addUser(User user) throws SQLException {
-  String sql = "INSERT INTO users (name, email) VALUES (?, ?)";
-  try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-   stmt.setString(1, user.getName());
-   stmt.setString(2, user.getEmail());
-   stmt.executeUpdate();
-  }
- }
-}
-\end{lstlisting}
-\end{frame}
-
-\begin{frame}[fragile]{Exemple DTO en Java}
-        \begin{lstlisting}[language=Java]
-public class UserDTO {
-    private int id;
-    private String name;
-    private String email;
-
-    // Getters et Setters
-    public int getId() { return id; }
-    public void setId(int id) { this.id = id; }
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
-}
-        \end{lstlisting}
-\end{frame}
-
-
-\begin{frame}{Où utilise-t-on DAO et DTO ?}
-    \begin{block}{DAO (Data Access Object)}
-        \begin{itemize}
-            \item Utilisé dans la \textbf{couche d'accès aux données}.
-            \item Abstraction de la source de données (BDD, API, fichiers, etc.).
-            \item Exemple : Accès à une base de données avec JDBC, Hibernate, ou un ORM.
-        \end{itemize}
-    \end{block}
-\end{frame}
-
-\begin{frame}{Où utilise-t-on DAO et DTO ? -suite-}    
-    \begin{block}{DTO (Data Transfer Object)}
-        \begin{itemize}
-            \item Utilisé pour \textbf{transférer des données} entre couches (ex : entre la couche service et la couche présentation).
-            \item Évite d'exposer les objets métier ou les entités issues de la bdd directement.
-            \item Exemple : retourner un objet User avec des informations non-sensibles (retirer le password, ...).
-            \item Exemple : réponse d'une API REST (alléger les réponses), données envoyées à une vue.
-        \end{itemize}
-    \end{block}
-\end{frame}
-
-
-\begin{frame}[fragile]{O\`u placer la fronti\`ere de transaction ?}
-  \begin{itemize}
-    \item Le code JDBC des transactions (\texttt{setAutoCommit}, \texttt{commit}, \texttt{rollback}) a \'et\'e vu au \alert{chapitre 2}
-    \item Un DAO = une table/entit\'e. Or un cas d'usage m\'etier touche souvent \alert{plusieurs DAO}
-    \item[$\Rightarrow$] La transaction se d\'emarre et se termine dans la \textbf{couche service}, et les DAO partagent la m\^eme connexion
-  \end{itemize}
+%-------------------------------------------------
+\begin{frame}[fragile]{Le probl\`eme : une classe qui fait tout}
 \begin{lstlisting}[language=Java]
-public void virer(int src, int dst, BigDecimal montant) throws SQLException {
-  try (Connection c = dataSource.getConnection()) {
-    c.setAutoCommit(false);
-    try {
-      compteDAO.debiter(c, src, montant);
-      compteDAO.crediter(c, dst, montant);
-      operationDAO.journaliser(c, src, dst, montant);
-      c.commit();
-    } catch (SQLException e) { c.rollback(); throw e; }
-  }
+public class BanqueDAO {                                  // depuis le TP1
+  void ajouterClient(Client c)
+  Client obtenirClientParNum(int num)
+  List<Operation> obtenirOperationsParCompte(int num)
+  List<Compte> obtenirComptesParClient(int num)           // TP2
+  void debiter(Connection c, int num, BigDecimal m)       // TP2
+  List<Operation> pageOperations(int apres, int taille)   // TP3
 }
 \end{lstlisting}
-  {\small\color{qamuted} M\^eme principe avec JPA (chapitre 5, \texttt{EntityTransaction}) et Spring (chapitre 6, \texttt{@Transactional} sur le service).}
+  \begin{itemize}
+    \item Elle grossit \`a chaque TP et m\'elange \textbf{toutes les tables}
+    \item Elle m\'elange le \textbf{SQL} et les \textbf{r\`egles m\'etier} : un virement = un d\'ebit + un cr\'edit + deux op\'erations, dans une transaction
+    \item \texttt{SQLException} remonte partout, jusqu'au \texttt{main}
+    \item Passer \`a JPA (chapitre 5) obligerait \`a tout r\'e\'ecrire, y compris les r\`egles m\'etier
+  \end{itemize}
 \end{frame}
 
-\begin{frame}[fragile]{Gestion des exceptions}
-\textbf{Ne pas exposer} les exceptions SQL dans les couches supérieures.
-Utiliser des exceptions métiers ou des DTOs pour retourner des erreurs
-\begin{lstlisting}[language=Java]  
-public UserDTO getUserById(int id) {
-    try {
-        // Logique SQL
-    } catch (SQLException e) {
-        throw new DataAccessException("Erreur lors de la recuperation de l'utilisateur", e);
-    }
-}
-
-\end{lstlisting}
-\end{frame}
-
-
-\begin{frame}{Structure typique d'une application}
-\begin{center}
-    \begin{tikzpicture}[
-        layer/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\small, rectangle, minimum width=3cm, minimum height=0.7cm, align=center},
-        node distance=0.6cm,
-        arrow/.style={->, >=stealth', thick, qamuted}
-    ]
-        \node[layer, fill=qapanel] (presentation) {Présentation (API/UIView)};
-        \node[layer, fill=qapanel, below=of presentation] (service) {Service (Logique métier)};
-        \node[layer, fill=qapanel, below=of service] (dao) {DAO (Accès aux données)};
-        \node[layer, fill=qapanel, below=of dao] (database) {Base de données};
-
-        \draw[arrow] (presentation) -- node[anchor=west] {DTO} (service);
-        \draw[arrow] (service) -- node[anchor=west] {DTO/Entité} (dao);
-        \draw[arrow] (dao) -- node[anchor=west] {SQL/Requêtes} (database);
-        \draw[arrow] (dao) -- node[anchor=east] {Entité} (service);
-    \end{tikzpicture}
-\end{center}
-    \begin{center}
-        \small{Les DTO circulent entre les couches, les DAO interagissent avec la bdd.}
-    \end{center}
-\end{frame}
-
-\begin{frame}{Exemple d'architecture avec DAO et DTO}
-\begin{center}
-    \begin{tikzpicture}[
-        layer/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\small, rectangle, minimum width=2.5cm, minimum height=0.65cm, align=center},
-        node distance=0.75cm and 1.8cm,
-        arrow/.style={->, >=stealth', thick, qamuted}
-    ]
-        \node[layer, fill=qapanel] (api) {API REST};
-        \node[layer, fill=qapanel, below=of api] (service) {Service};
-        \node[layer, fill=qapanel, below=of service] (dao) {DAO};
-        \node[layer, fill=qapanel, below=of dao] (db) {Base de données};
-
-        \node[layer, right=of service, draw=qaaccent2, fill=qapanelalt] (dto) {DTO};
-        \node[layer, right=of dao, draw=qaaccent2, fill=qapanelalt] (entity) {Entité};
-
-        \draw[arrow] (api) -- node[above] {requête} (service);
-        \draw[arrow] (service) -- node[above] {DTO} (dto);
-        \draw[arrow] (service) -- node[left] {appel} (dao);
-        \draw[arrow] (dao) -- node[left] {requête} (db);
-        \draw[arrow] (db) -- node[right] {résultat} (dao);
-        \draw[arrow] (dao) -- node[above] {Entité} (entity);
-        \draw[arrow] (entity) -- node[right] {mapping} (dto);
-        \draw[arrow] (dto) -- node[above] {réponse} (api);
-    \end{tikzpicture}
-    \end{center}
-    \begin{center}
-        \small{Les DTO sont utilisés pour les échanges entre l'API et le service, et entre le service et la vue.}
-    \end{center}
-\end{frame}
-
-\begin{frame}{Cas d'usage concret : Application Web}
-    \begin{block}{Scénario}
-        \begin{itemize}
-            \item Un utilisateur demande la liste des produits via une API REST.
-            \item Le \textbf{Service} appelle le \textbf{DAO} pour récupérer les données.
-            \item Le \textbf{DAO} interroge la base de données et retourne une \textbf{Entité}.
-            \item Le \textbf{Service} convertit l'Entité en \textbf{DTO} et renvoie la réponse.
-        \end{itemize}
-    \end{block}
-\end{frame}
-
-\begin{frame}{Cas d'usage concret : Application Web}    
-    \begin{tikzpicture}[
-        layer/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\small, rectangle, minimum width=2.5cm, minimum height=0.8cm, align=center},
-        arrow/.style={->, >=stealth', thick, qamuted}
-    ]
-        % Première ligne : Client et API
-        \node[layer, fill=qapanel] (client) {Client (Navigateur)};
-        \node[layer, fill=qapanel, right=3cm of client] (api) {API};
-
-        % Deuxième ligne : Service, DAO, BDD
-        \node[layer, fill=qapanel, below=1.5cm of api] (service) {Service};
-        \node[layer, fill=qapanel, left=3.5cm of service] (dao) {DAO};
-        \node[layer, fill=qapanel, below=2cm of dao] (db) {BDD};
-
-        % Flèches entre Client et API (première ligne)
-        \draw[arrow] (client) -- node[above] {GET /products} (api);
-
-        % Flèches de API vers Service (verticale)
-        \draw[arrow] (api) -- node[right] {getAllProducts()} (service);
-
-        % Flèches entre Service, DAO et BDD (deuxième ligne)
-        \draw[arrow] (service) -- node[above] {findAll()} (dao);
-        \draw[arrow] (dao) -- node[right] {SQL} (db);
-
-        % Flèches de retour
-        \draw[arrow] (db) -- node[left] {Produits (Entité)} (dao);
-        \draw[arrow] (dao) -- node[below] {Produits (Entité)} (service);
-        \draw[arrow] (service) -- node[left] {Produits (DTO)} (api);
-        \draw[arrow] (api) -- node[below] {JSON (DTO)} (client);
-    \end{tikzpicture}
-\end{frame}
-
-
-\begin{frame}{Avantages de cette structure}
-    \begin{columns}
-        \column{0.5\textwidth}
-        \begin{block}{DAO}
-            \begin{itemize}
-                \item Découplage de la logique métier et de l'accès aux données.
-                \item Facilite les tests unitaires (mock des DAO).
-                \item Permet de changer de source de données sans impacter le reste.
-            \end{itemize}
-        \end{block}
-        \column{0.5\textwidth}
-        \begin{block}{DTO}
-            \begin{itemize}
-                \item Contrôle précis des données exposées.
-                \item Réduction du trafic réseau (seulement les données nécessaires).
-                \item Sécurité (masquage des données sensibles).
-            \end{itemize}
-        \end{block}
-    \end{columns}
-    \begin{center}
-        \small{DAO + DTO = Architecture modulaire, maintenable et sécurisée.}
-    \end{center}
-\end{frame}
-
-\begin{frame}[fragile]{Structure de dossiers pour une application Java}
-  \begin{columns}[T]
+%-------------------------------------------------
+\begin{frame}{S\'eparer les r\^oles}
+  \begin{columns}[c]
     \begin{column}{0.42\textwidth}
-\begin{lstlisting}[language={},basicstyle=\lstcode\scriptsize]
-src/
-|-- main/
-|   |-- java/com/monapplication/
-|   |   |-- config/
-|   |   |-- controller/
-|   |   |-- service/
-|   |   |-- model/
-|   |   |   |-- entity/
-|   |   |   |-- dao/
-|   |   |   |-- dto/
-|   |   |   `-- exception/
-|   |   |-- util/
-|   |   `-- Application.java
-|   `-- resources/
-|       |-- application.properties
-|       `-- db/
-`-- test/
-\end{lstlisting}
+      \centering
+      \begin{tikzpicture}[
+          layer/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\small,
+                        minimum width=3.2cm, minimum height=0.7cm, align=center},
+          data/.style={draw=qaaccent2, rounded corners, fill=qapanelalt, text=qatext, font=\scriptsize, align=center},
+          arrow/.style={->, >=stealth', thick, qamuted},
+          node distance=0.75cm]
+        \node[layer] (pres) {Pr\'esentation\\[-1pt]{\scriptsize (\texttt{Main}, \'ecran, API)}};
+        \node[layer, below=of pres] (serv) {Service};
+        \node[layer, below=of serv] (dao) {DAO};
+        \node[layer, below=of dao] (db) {Base de donn\'ees};
+        \draw[arrow] ([xshift=-6mm]pres.south) -- ([xshift=-6mm]serv.north);
+        \draw[arrow] ([xshift=6mm]serv.north) -- node[data, right=1mm] {DTO} ([xshift=6mm]pres.south);
+        \draw[arrow] ([xshift=-6mm]serv.south) -- ([xshift=-6mm]dao.north);
+        \draw[arrow] ([xshift=6mm]dao.north) -- node[data, right=1mm] {entit\'es} ([xshift=6mm]serv.south);
+        \draw[arrow] ([xshift=-6mm]dao.south) -- node[left, font=\scriptsize, text=qamuted] {SQL} ([xshift=-6mm]db.north);
+        \draw[arrow] ([xshift=6mm]db.north) -- ([xshift=6mm]dao.south);
+      \end{tikzpicture}
     \end{column}
-    \begin{column}{0.54\textwidth}
-      \begin{exampleblock}{Explications}
-        \scriptsize
-\begin{itemize}
-                    \item \texttt{config/}: Configuration de l'application.
-                    \item \texttt{controller/}: Contrôleurs pour les requêtes HTTP.
-                    \item \texttt{service/}: Logique métier.
-                    \item \texttt{model/entity/}: Entités (une classe par table).
-                    \item \texttt{model/dao/}: Accès aux données.
-                    \item \texttt{model/dto/}: Objets de transfert de données.
-                    \item \texttt{model/exception/}: Exceptions personnalisées.
-                    \item \texttt{util/}: Utilitaires et helpers.
-                    \item \texttt{resources/}: Fichiers de configuration et scripts SQL.
-                    \item \texttt{test/}: Tests unitaires et d'intégration.
-                \end{itemize}
-      \end{exampleblock}
+    \begin{column}{0.56\textwidth}
+      \begin{itemize}
+        \item \textbf{DAO} (\emph{Data Access Object}) : \textbf{tout} le SQL, et seulement lui ; un DAO par table
+        \item \textbf{Entit\'e} : une instance = une ligne de table (\texttt{Client}, \texttt{Compte})
+        \item \textbf{Service} : les r\`egles m\'etier et la transaction ; \textbf{aucun} SQL
+        \item \textbf{DTO} (\emph{Data Transfer Object}) : les donn\'ees dont un \'ecran a besoin, sans logique
+      \end{itemize}
+      \vspace{2mm}
+      {\small\color{qamuted} Chaque couche n'appelle que celle du dessous.}
     \end{column}
   \end{columns}
 \end{frame}
 
-
-\begin{frame}{Bonnes pratiques pour une architecture Java}
-    \begin{block}{Séparation des couches}
-        \begin{itemize}
-            \item \textbf{Contrôleurs} : Gèrent les requêtes HTTP (API REST ou MVC).
-            \item \textbf{Services} : Contiennent la \textbf{logique métier} et utilisent les DAO.
-            \item \textbf{DAO} : Encapsulent les \textbf{requêtes SQL} et l'accès aux données.
-            \item \textbf{DTO} : Transfèrent les données entre couches \textbf{sans logique métier}.
-            \item \textbf{Entités} : Représentent les \textbf{lignes des tables} (\texttt{Client}, \texttt{Compte}\ldots).
-        \end{itemize}
-    \end{block}
+%-------------------------------------------------
+\begin{frame}[fragile]{Le DAO : une interface sans JDBC}
+\begin{lstlisting}[language=Java]
+public interface DAO<T, K> {          // T : l'entite, K : le type de sa cle
+    Optional<T> trouver(K id);        // vide si la ligne n'existe pas
+    List<T> trouverTous();
+    void ajouter(T entite);
+    void modifier(T entite);
+    void supprimer(K id);
+}
+\end{lstlisting}
+  \begin{itemize}
+    \item Ni \texttt{Connection}, ni \texttt{SQLException}, ni \texttt{ResultSet} : rien n'indique \textbf{comment} les donn\'ees sont stock\'ees
+    \item Chaque DAO ajoute ses m\'ethodes propres : \texttt{CompteDAO.trouverParClient(int numClient)},
+      \texttt{CompteDAO.debiter(int numCompte, BigDecimal montant)}\ldots
+    \item \texttt{Optional} : l'appelant est oblig\'e de traiter le cas \og client inexistant \fg{} (pas de \texttt{null})
+  \end{itemize}
 \end{frame}
 
+%-------------------------------------------------
+\begin{frame}[fragile]{Une impl\'ementation JDBC}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+public class ClientDAO implements DAO<Client, Integer> {
+    private final Connection connexion;                          // fournie par le service
+    public ClientDAO(Connection connexion) { this.connexion = connexion; }
 
-\begin{frame}{Bonnes pratiques pour une architecture Java -suite-}
-
-    \begin{alertblock}{Règles à respecter}
-        \begin{itemize}
-            \item Ne \textbf{jamais} exposer les entités (le modèle de la base) directement dans une API.
-            \item Utiliser des \textbf{DTO} pour les réponses API.
-            \item Gérer les \textbf{transactions} au niveau des services.
-            \item \textbf{Injecter les dépendances} (ex : \texttt{@Autowired} avec Spring).
-            \item \textbf{Ne pas} appeler un DAO directement depuis un contrôleur.
-        \end{itemize}
-    \end{alertblock}
-
-    \begin{exampleblock}{Exemple de flux}
-        \begin{tikzpicture}[
-            layer/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\small, rectangle, minimum width=2cm, minimum height=0.6cm, align=center},
-            arrow/.style={->, >=stealth', thick, qamuted}
-        ]
-            \node[layer, fill=qapanel] (controller) {Contrôleur};
-            \node[layer, fill=qapanel, right=of controller] (service) {Service};
-            \node[layer, fill=qapanel, right=of service] (dao) {DAO};
-            \node[layer, fill=qapanel, right=of dao] (db) {Bdd};
-            \node[layer, below=of service, draw=qaaccent2, fill=qapanelalt] (dto) {DTO};
-
-            \draw[arrow] (controller) -- node[above] {requête} (service);
-            \draw[arrow] (service) -- node[above] {appel} (dao);
-            \draw[arrow] (dao) -- node[above] {SQL} (db);
-            \draw[arrow] (db) -- node[below] {Entité} (dao);
-            \draw[arrow] (dao) -- node[below] {Entité} (service);
-            \draw[arrow] (service) -- node[right] {DTO} (dto);
-            \draw[arrow] (dto) -- node[below] {réponse} (controller);
-        \end{tikzpicture}
-    \end{exampleblock}
+    @Override
+    public Optional<Client> trouver(Integer numClient) {
+        String sql = "SELECT * FROM Client WHERE numClient = ?";
+        try (PreparedStatement ps = connexion.prepareStatement(sql)) {
+            ps.setInt(1, numClient);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(versClient(rs)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Lecture du client " + numClient, e);
+        }
+    }
+    // versClient(rs) : une ligne -> un objet ; trouverTous, ajouter...
+}
+\end{lstlisting}
+  {\small\color{qamuted} \texttt{DataAccessException} : notre exception, non v\'erifi\'ee, qui enveloppe la \texttt{SQLException}.}
 \end{frame}
 
-
-\begin{frame}{Conclusion}
-    \begin{itemize}
-        \item DAO et DTO sont complémentaires pour une architecture propre.
-        \item DAO gère l'accès aux données, DTO transporte les données.
-        \item Utilisables dans de nombreux langages (Java, TypeScript, Python, etc.).
-    \end{itemize}
+%-------------------------------------------------
+\begin{frame}{Pourquoi une interface ?}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item Le service ne conna\^it que l'interface : il ne d\'epend pas de JDBC
+        \item \textbf{Changer d'impl\'ementation} sans toucher au service :
+          JDBC (TP4), puis JPA (chapitre 5, TP5)
+        \item \textbf{Tester} le service avec un faux DAO en m\'emoire (une \texttt{Map}), sans base de donn\'ees
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \begin{tikzpicture}[
+          box/.style={draw=qaaccent, rounded corners, fill=qapanel, text=qatext, font=\small,
+                      minimum width=2.6cm, minimum height=0.65cm, align=center},
+          arrow/.style={->, >=stealth', thick, qamuted},
+          impl/.style={-{Triangle[open]}, thick, qamuted, dashed}]
+        \node[box] (serv) at (0,2.6) {\texttt{BanqueService}};
+        \node[box, draw=qaaccent2, fill=qapanelalt] (itf) at (0,1.2) {\texttt{\guillemotleft interface\guillemotright}\\\texttt{CompteDAO}};
+        \node[box] (jdbc) at (-1.6,-0.4) {\texttt{CompteDAOJdbc}\\[-1pt]{\scriptsize TP4}};
+        \node[box] (jpa) at (1.6,-0.4) {\texttt{CompteDAOJpa}\\[-1pt]{\scriptsize TP5}};
+        \draw[arrow] (serv) -- node[right, font=\scriptsize, text=qamuted] {utilise} (itf);
+        \draw[impl] (jdbc.north) -- (itf.south west);
+        \draw[impl] (jpa.north) -- (itf.south east);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
 \end{frame}
 
-\begin{frame}{Questions pour vous, alors}
+%-------------------------------------------------
+\begin{frame}[fragile]{Le DTO : les donn\'ees d'un \'ecran}
+  \textbf{Besoin} : la fiche client affiche le nom, le pr\'enom, le nombre de comptes et le total des soldes.
+  \begin{itemize}
+    \item Ces donn\'ees viennent de \textbf{deux tables} (\texttt{Client} et \texttt{Compte}) : aucune entit\'e ne correspond
+    \item L'\'ecran n'a besoin ni de l'adresse ni de la date de naissance : on ne les transmet pas
+  \end{itemize}
+\begin{lstlisting}[language=Java]
+public record ClientResumeDTO(int numClient, String nom, String prenom,
+                              int nbComptes, BigDecimal soldeTotal) { }
+\end{lstlisting}
+  \begin{itemize}
+    \item Un \texttt{record} : immuable, constructeur et accesseurs g\'en\'er\'es, aucune logique
+    \item Renvoyer l'entit\'e \`a la place exposerait \textbf{toutes} ses colonnes et lierait l'\'ecran au sch\'ema de la base
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Le mapper : des entit\'es vers le DTO}
+\begin{lstlisting}[language=Java]
+public final class BanqueMapper {
+    public static ClientResumeDTO versResume(Client client, List<Compte> comptes) {
+        BigDecimal total = comptes.stream()
+                                  .map(Compte::getSolde)
+                                  .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new ClientResumeDTO(client.getNumClient(), client.getNomClient(),
+                                   client.getPrenomClient(), comptes.size(), total);
+    }
+}
+\end{lstlisting}
+  \begin{itemize}
+    \item Le \textbf{service} charge les entit\'es avec les DAO, puis appelle le mapper
+    \item Le mapper ne fait aucun acc\`es \`a la base : il se teste sans base de donn\'ees
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{O\`u placer la fronti\`ere de transaction ?}
+  \begin{itemize}
+    \item Un DAO = une table. Un virement touche \texttt{Compte} \textbf{et} \texttt{Operation} : deux DAO
+    \item[$\Rightarrow$] Le \textbf{service} ouvre la connexion, la donne aux deux DAO, puis d\'ecide du \texttt{commit} ou du \texttt{rollback}
+  \end{itemize}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
+public void virer(int source, int destination, BigDecimal montant) {
+  try (Connection c = BaseDeDonnees.getConnection()) {
+    c.setAutoCommit(false);
+    CompteDAO comptes = new CompteDAO(c);
+    OperationDAO operations = new OperationDAO(c);     // meme connexion
+    try {
+      if (!comptes.debiter(source, montant))
+        throw new SoldeInsuffisantException(source);
+      comptes.crediter(destination, montant);
+      operations.ajouter(new Operation(source, "RETRAIT", montant));
+      operations.ajouter(new Operation(destination, "DEPOT", montant));
+      c.commit();
+    } catch (RuntimeException e) { c.rollback(); throw e; }
+  } catch (SQLException e) { throw new DataAccessException("Virement", e); }
+}
+\end{lstlisting}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}{Deux sortes d'exceptions}
+  \begin{center}
+  \small
+  \begin{tabular}{@{}p{2.3cm}p{5.2cm}p{5.2cm}@{}}
+    \toprule
+    & \textbf{Technique} & \textbf{M\'etier} \\
+    \midrule
+    Exemples & \texttt{DataAccessException} & \texttt{SoldeInsuffisantException}, \texttt{ClientInconnuException} \\
+    Cause & la base : panne, contrainte viol\'ee, SQL faux & une r\`egle de gestion n'est pas respect\'ee \\
+    Lev\'ee par & le DAO (enveloppe la \texttt{SQLException}) & le service \\
+    Message & pour le d\'eveloppeur (journal) & pour l'utilisateur \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \begin{itemize}
+    \item Les deux sont \textbf{non v\'erifi\'ees} (\texttt{RuntimeException}) : les interfaces restent sans \texttt{throws SQLException}
+    \item Au-dessus du DAO, plus aucune \texttt{SQLException} (chapitre 2)
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}[fragile]{Organisation des paquetages}
+  \begin{columns}[T]
+    \begin{column}{0.38\textwidth}
+\begin{lstlisting}[language={}]
+src/main/java/com/votreprojet/
+|-- model/
+|-- dao/
+|-- dto/
+|-- service/
+|-- exception/
+`-- BaseDeDonnees.java
+src/test/java/...
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \begin{itemize}\small
+        \item \texttt{model/} : les entit\'es \texttt{Client}, \texttt{Compte}, \texttt{Operation}
+        \item \texttt{dao/} : l'interface \texttt{DAO} et un DAO par table
+        \item \texttt{dto/} : les DTO et le mapper
+        \item \texttt{service/} : \texttt{BanqueService}
+        \item \texttt{exception/} : exceptions technique et m\'etier
+        \item \texttt{BaseDeDonnees} : \texttt{getConnection()} (lecture du \texttt{.env})
+        \item \texttt{src/test/} : tests JUnit du service et du mapper
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}{\`A retenir}
+  \begin{itemize}
+    \item Tout le SQL est dans les \textbf{DAO} ; le \textbf{service} n'en contient aucun
+    \item Un DAO par table, derri\`ere une \textbf{interface} qui ne d\'epend pas de JDBC
+    \item La \textbf{transaction} se d\'ecide dans le service, qui donne la m\^eme connexion \`a tous les DAO
+    \item La pr\'esentation re\c{c}oit des \textbf{DTO} : ni entit\'es, ni \texttt{SQLException}
+    \item Ces patrons ne d\'ependent pas de la technologie :
+      \begin{itemize}
+        \item JDBC au TP4 ;
+        \item JPA au chapitre 5 (m\^emes interfaces, autre impl\'ementation) ;
+        \item Spring Data au chapitre 6 (les DAO sont g\'en\'er\'es).
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+%-------------------------------------------------
+\begin{frame}{Questions pour vous}
 \begin{enumerate}
-\item Pourquoi utiliser un DAO plutôt que d’écrire des requêtes SQL directement dans le code métier ?
-\item Comment un DTO peut-il améliorer les performances d’une application ?
-\item Quels sont les risques de ne pas utiliser de transactions dans un DAO ?
-\item Comment adapteriez-vous un DAO pour utiliser une base de données NoSQL (ex : MongoDB) ?
-
+  \item Pourquoi \texttt{debiter} est-il une m\'ethode du DAO, alors que \texttt{virer} est une m\'ethode du service ?
+  \item Le service donne sa connexion aux DAO. Que se passerait-il si chaque DAO ouvrait la sienne ?
+  \item La fiche de chaque client co\^ute 2 requ\^etes. Combien pour la liste des $N$ clients ? (TP3)
+  \item Dans quel cas est-il raisonnable qu'un DAO renvoie directement un DTO ?
 \end{enumerate}
 \end{frame}
 
