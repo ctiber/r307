@@ -14,14 +14,8 @@
 \rtitleslide{7}{Programmer dans la base : proc\'edures, exceptions, curseurs, triggers}
 
 \begin{frame}{Avant de commencer}
-  \begin{alertblock}{La syntaxe de base est dans le TP7}
-    Le \textbf{mini-tutoriel PL/pgSQL} du sujet de TP7 pr\'esente la syntaxe : structure d'une proc\'edure,
-    \texttt{DECLARE}, \texttt{SELECT \ldots{} INTO}, \texttt{IF}, \texttt{RAISE EXCEPTION}, curseur simple,
-    fonction de trigger, \texttt{OLD}/\texttt{NEW}, \texttt{CREATE TRIGGER}. Le sujet liste aussi des
-    exemples de proc\'edures et de triggers pour l'application bancaire.
-  \end{alertblock}
-  \vspace{2mm}
-  Ce chapitre ne la r\'ep\`ete pas. Il r\'epond aux questions que le tutoriel laisse ouvertes :
+  Les deux diapos suivantes donnent la \textbf{syntaxe de base} de PL/pgSQL, reprise dans le mini-tutoriel
+  du sujet de TP7. Le chapitre r\'epond ensuite \`a ces questions :
   \begin{itemize}
     \item \textbf{faut-il} mettre cette logique dans la base ?
     \item fonction ou proc\'edure ? peut-on valider (\texttt{COMMIT}) dans une proc\'edure ?
@@ -32,13 +26,67 @@
   \end{itemize}
 \end{frame}
 
+\begin{frame}[fragile]{Syntaxe de base : une proc\'edure}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+\begin{lstlisting}[language=SQL,basicstyle=\lstcode\scriptsize]
+CREATE PROCEDURE crediter(p_num INT, p_montant NUMERIC)
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_solde NUMERIC;                  -- variable locale
+BEGIN
+  SELECT solde INTO v_solde
+    FROM Compte WHERE numCompte = p_num;
+  IF NOT FOUND THEN                 -- aucune ligne lue
+    RAISE EXCEPTION 'Compte % inconnu', p_num;
+  END IF;
+  UPDATE Compte SET solde = v_solde + p_montant
+   WHERE numCompte = p_num;
+END $$;
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+CALL crediter(99, 100);
+ERROR:  Compte 99 inconnu
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \begin{itemize}\small
+        \item \texttt{\$\$ \ldots{} \$\$} : le corps, \'ecrit en PL/pgSQL
+        \item \texttt{DECLARE} : les variables, avec un type SQL
+        \item \texttt{SELECT \ldots{} INTO} : range le r\'esultat dans une variable ; \texttt{FOUND} dit si une ligne a \'et\'e lue
+        \item \texttt{RAISE EXCEPTION} : arr\^ete la proc\'edure et annule ce qu'elle a fait
+        \item Appel : \texttt{CALL crediter(1, 100);}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Syntaxe de base : un trigger}
+\begin{lstlisting}[language=SQL]
+CREATE FUNCTION trg_calculer_age() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.ageClient := extract(year FROM age(NEW.dateNaissClient));
+  RETURN NEW;                                       -- la ligne a ecrire
+END $$;
+
+CREATE TRIGGER client_age
+  BEFORE INSERT OR UPDATE OF dateNaissClient ON Client
+  FOR EACH ROW EXECUTE FUNCTION trg_calculer_age();
+\end{lstlisting}
+  \begin{itemize}
+    \item Deux \'etapes : une \textbf{fonction} qui renvoie \texttt{trigger}, puis le \textbf{trigger} qui l'attache \`a une table et \`a un \'ev\'enement
+    \item \texttt{NEW} : la ligne apr\`es l'op\'eration (\texttt{INSERT}, \texttt{UPDATE}) ; \texttt{OLD} : la ligne avant (\texttt{UPDATE}, \texttt{DELETE})
+    \item Ici, l'\^age est toujours coh\'erent avec la date de naissance, quel que soit le programme qui \'ecrit
+  \end{itemize}
+\end{frame}
+
 % ================================================================
 \section{O\`u placer la logique ?}
 
 \begin{frame}{Java ou base de donn\'ees : les crit\`eres}
   \begin{datacard}
-    \small
-    \begin{tabular}{@{}p{3.6cm}p{4.3cm}p{4.3cm}@{}}
+    \footnotesize
+    \begin{tabular}{@{}p{3.4cm}p{4.3cm}p{4.6cm}@{}}
       \toprule
       \textbf{Crit\`ere} & \textbf{Plut\^ot dans la base} & \textbf{Plut\^ot en Java} \\
       \midrule
@@ -77,7 +125,7 @@ ALTER TABLE Compte ADD CONSTRAINT chk_solde CHECK (solde >= 0);
 \begin{frame}{Fonction ou proc\'edure ?}
   \begin{datacard}
     \small
-    \begin{tabular}{@{}p{3.3cm}p{4.6cm}p{4.6cm}@{}}
+    \begin{tabular}{@{}p{3.1cm}p{4.6cm}p{4.6cm}@{}}
       \toprule
        & \textbf{\texttt{FUNCTION}} & \textbf{\texttt{PROCEDURE}} (PostgreSQL 11+) \\
       \midrule
@@ -123,7 +171,7 @@ END $$;
         \item Les verrous sont rel\^ach\'es \`a chaque \texttt{COMMIT}
       \end{itemize}
       \vspace{1mm}
-      \textbf{Interdit} (test\'e) :
+      \textbf{Interdit} :
       \begin{itemize}
         \item \texttt{COMMIT} dans une fonction
         \item \texttt{CALL} dans un \texttt{BEGIN} explicite
@@ -157,7 +205,7 @@ try (Statement s = c.createStatement()) {
 
 \begin{frame}[fragile]{Volatilit\'e d'une fonction}
   \begin{itemize}
-    \item \texttt{VOLATILE} (d\'efaut) : r\'esultat impr\'evisible, r\'e\'evalu\'ee \`a chaque ligne (\texttt{random()}, \texttt{now()} entre deux transactions, tout ce qui \'ecrit)
+    \item \texttt{VOLATILE} (d\'efaut) : r\'esultat impr\'evisible, r\'e\'evalu\'ee \`a chaque ligne (\texttt{random()}, \texttt{clock\_timestamp()}, tout ce qui \'ecrit)
     \item \texttt{STABLE} : m\^eme r\'esultat pendant une requ\^ete, peut lire la base
     \item \texttt{IMMUTABLE} : ne d\'epend que de ses arguments
   \end{itemize}
@@ -185,9 +233,7 @@ ps.setBigDecimal(3, montant);
   \begin{itemize}
     \item PostgreSQL choisit la proc\'edure d'apr\`es les \textbf{types} des arguments : avec \texttt{setDouble}, le pilote envoie un
       \texttt{double precision} au lieu d'un \texttt{numeric}, et l'appel \'echoue (\texttt{procedure virement(integer, integer, double precision) does not exist})
-    \item Avec Spring Data : \texttt{@Query(value = "CALL \ldots", nativeQuery = true)} (chapitre 6)
-    \item \texttt{@Procedure} (Spring Data) passe les param\`etres \textbf{par nom} : ils doivent porter le m\^eme nom
-      en Java et en SQL, sinon l'appel \'echoue
+    \item Avec Spring Data : un \texttt{@Query} natif, comme au chapitre 6 (\texttt{@Query(value = "CALL \ldots", nativeQuery = true)})
   \end{itemize}
 \end{frame}
 
@@ -197,7 +243,7 @@ ps.setBigDecimal(3, montant);
 \begin{frame}[fragile]{Lever une erreur exploitable}
 \begin{lstlisting}[language=SQL]
 RAISE EXCEPTION 'Solde insuffisant sur le compte %', p_num
-  USING ERRCODE = 'P0002',
+  USING ERRCODE = 'B0001',
         DETAIL  = format('solde = %s, demande = %s', v_solde, p_montant),
         HINT    = 'Reduire le montant';
 \end{lstlisting}
@@ -209,7 +255,7 @@ HINT:  Reduire le montant
   \begin{itemize}
     \item Niveaux : \texttt{DEBUG}, \texttt{LOG}, \texttt{INFO}, \texttt{NOTICE}, \texttt{WARNING} (simple message) ; \texttt{EXCEPTION} (arr\^ete et annule)
     \item \texttt{ERRCODE} : un code par erreur m\'etier, pour que Java les distingue sans analyser le texte.
-      Par d\'efaut : \texttt{P0001}
+      Par d\'efaut : \texttt{P0001}. Choisir un code inutilis\'e par PostgreSQL (\texttt{P0002}, par exemple, est d\'ej\`a pris)
   \end{itemize}
 \end{frame}
 
@@ -268,18 +314,18 @@ NOTICE:  etat=23505 contrainte=compte_pkey msg=duplicate key value violates uniq
 } catch (PSQLException e) {                       // org.postgresql.util
   ServerErrorMessage m = e.getServerErrorMessage();
   switch (e.getSQLState()) {
-    case "P0002" -> throw new SoldeInsuffisantException(m.getDetail());
+    case "B0001" -> throw new SoldeInsuffisantException(m.getDetail());
     case "23505" -> throw new DoublonException(m.getConstraint());
     case "23514" -> throw new RegleMetierException(m.getConstraint());
-    default      -> throw new DataAccessException(e);
+    default      -> throw new DataAccessException("Virement", e);
   }
 }
 \end{lstlisting}
   \begin{itemize}\small
     \item M\^eme traitement qu'au chapitre 2 (familles \texttt{23}, \texttt{40}, \texttt{08}, \texttt{42}), avec en plus \textbf{vos propres codes} :
-          \texttt{P0001} pour un \texttt{RAISE} sans code, \texttt{P0002}\ldots{} pour ceux que vous choisissez
+          \texttt{P0001} pour un \texttt{RAISE} sans code, \texttt{B0001}\ldots{} pour ceux que vous choisissez
   \end{itemize}
-  {\small Test\'e : \texttt{getDetail()} renvoie le \texttt{DETAIL} du \texttt{RAISE} (\og solde = 10 \fg), \texttt{getConstraint()} le nom de la contrainte viol\'ee (\og chk\_solde \fg).}
+  {\small \texttt{getDetail()} renvoie le \texttt{DETAIL} du \texttt{RAISE} (\og solde = 10 \fg), \texttt{getConstraint()} le nom de la contrainte viol\'ee (\og chk\_solde \fg).}
 \end{frame}
 
 % ================================================================
@@ -306,8 +352,8 @@ NOTICE:  etat=23505 contrainte=compte_pkey msg=duplicate key value violates uniq
     \item Par d\'efaut, le pilote PostgreSQL \textbf{charge tout le r\'esultat en m\'emoire} avant le premier \texttt{next()}
     \item Avec \texttt{setFetchSize(n)}, il utilise un curseur serveur et lit par paquets de $n$ lignes\ldots{}
       \alert{seulement si l'autocommit est d\'esactiv\'e}
-  \end{itemize}
-\begin{lstlisting}[language=Java]
+  \end{itemize}\vspace{-2mm}
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 c.setAutoCommit(false);                     // indispensable
 try (PreparedStatement ps = c.prepareStatement("SELECT id, txt FROM big")) {
   ps.setFetchSize(1000);
@@ -334,7 +380,7 @@ c.commit();
 \begin{frame}{Les variantes de triggers}
   \begin{datacard}
     \small
-    \begin{tabular}{@{}p{2.6cm}p{5cm}p{5cm}@{}}
+    \begin{tabular}{@{}p{2.3cm}p{4.9cm}p{5cm}@{}}
       \toprule
        & \textbf{\texttt{BEFORE}} & \textbf{\texttt{AFTER}} \\
       \midrule
@@ -352,7 +398,9 @@ c.commit();
 \end{frame}
 
 \begin{frame}[fragile]{\texttt{BEFORE} : compl\'eter la ligne, avec filtres}
-\begin{lstlisting}[language=SQL]
+\begin{lstlisting}[language=SQL,basicstyle=\lstcode\scriptsize]
+ALTER TABLE Compte ADD COLUMN maj TIMESTAMPTZ;   -- date du dernier changement de solde
+
 CREATE FUNCTION trg_horodater() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   NEW.maj := now();                  -- on modifie la ligne avant ecriture
@@ -366,7 +414,7 @@ CREATE TRIGGER compte_horodater
   EXECUTE FUNCTION trg_horodater();
 \end{lstlisting}
   \begin{itemize}
-    \item Test\'e : \texttt{SET solde = solde} (inchang\'e) et \texttt{SET type = type} (autre colonne) n'horodatent pas ;
+    \item \texttt{SET solde = solde} (inchang\'e) et \texttt{SET typeCompte = typeCompte} (autre colonne) n'horodatent pas ;
       \texttt{SET solde = solde + 1} horodate
     \item \texttt{WHEN} \'evite m\^eme l'appel de la fonction : moins co\^uteux qu'un \texttt{IF} \`a l'int\'erieur
   \end{itemize}
