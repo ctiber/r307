@@ -3,6 +3,8 @@
 tp/*/correction/
 quiz/
 archive/
+# Dépôt privé des corrigés (github.com/ctiber/r307-corriges), voir corriges/README.md
+corriges/
 
 # LaTeX : fichiers générés
 *.aux
