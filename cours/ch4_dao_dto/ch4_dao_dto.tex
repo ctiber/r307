@@ -161,7 +161,8 @@ public class ClientDAO implements DAO<Client, Integer> {
         \item Les \textbf{appels} aux DAO ne d\'ependent pas de JDBC
         \item \textbf{Changer d'impl\'ementation} (JDBC au TP4, puis JPA au TP5) : dans le service,
           seules la cr\'eation des DAO et la transaction changent
-        \item \textbf{Tester} le service avec un faux DAO en m\'emoire (une \texttt{Map}), sans base de donn\'ees
+        \item Au TP4, \texttt{CompteDAO} est une classe ; au TP5, on en extrait l'interface et la classe devient
+          \texttt{CompteDAOJdbc}
       \end{itemize}
     \end{column}
     \begin{column}{0.46\textwidth}
@@ -238,10 +239,10 @@ public final class ClientResumeDTO {
 \begin{frame}[fragile]{Java : les \texttt{stream}}
   Total des soldes d'une liste de comptes, avec une boucle puis avec un \texttt{stream} :
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-BigDecimal total = BigDecimal.ZERO;
-for (Compte c : comptes) total = total.add(c.getSolde());
+BigDecimal totalBoucle = BigDecimal.ZERO;
+for (Compte c : comptes) totalBoucle = totalBoucle.add(c.getSolde());
 
-BigDecimal total = comptes.stream()                  // les comptes, un par un
+BigDecimal totalStream = comptes.stream()            // les comptes, un par un
         .map(Compte::getSolde)                       // chaque compte -> son solde
         .reduce(BigDecimal.ZERO, BigDecimal::add);   // 0 + s1 + s2 + ...
 
@@ -290,7 +291,7 @@ public void virer(int source, int destination, BigDecimal montant) {
     OperationDAO operations = new OperationDAO(c);     // meme connexion
     try {
       if (!comptes.debiter(source, montant)) throw new SoldeInsuffisantException(source);
-      comptes.crediter(destination, montant);
+      if (!comptes.crediter(destination, montant)) throw new CompteInconnuException(destination);
       operations.ajouter(new Operation(source, "RETRAIT", montant));
       operations.ajouter(new Operation(destination, "DEPOT", montant));
       c.commit();
@@ -298,8 +299,7 @@ public void virer(int source, int destination, BigDecimal montant) {
   } catch (SQLException e) { throw new DataAccessException("Virement", e); }
 }
 \end{lstlisting}
-  {\footnotesize\color{qamuted} Aucune requ\^ete ici, mais encore du JDBC pour la transaction : les chapitres 5
-  (\texttt{EntityTransaction}) et 6 (\texttt{@Transactional}) en d\'echargent le service.}
+  {\footnotesize\color{qamuted} Aucune requ\^ete ici, mais encore du JDBC pour la transaction.}
 \end{frame}
 
 %-------------------------------------------------
@@ -339,8 +339,7 @@ if (!comptes.debiter(source, montant))
     \end{column}
   \end{columns}
   \vspace{1mm}
-  {\footnotesize\color{qamuted} Ces classes sont \`a \'ecrire (paquetage \texttt{exception/}). Spring fournit une
-  \texttt{DataAccessException} de m\^eme nom et de m\^eme r\^ole (chapitre 6).}
+  {\footnotesize\color{qamuted} Ces classes sont \`a \'ecrire (paquetage \texttt{exception/}).}
 \end{frame}
 
 %-------------------------------------------------
@@ -360,7 +359,7 @@ try {
   \begin{itemize}
     \item Les deux h\'eritent de \texttt{RuntimeException} (\textbf{non v\'erifi\'ees}) : aucune signature n'a besoin
       de \texttt{throws}, et l'interface \texttt{DAO} ne d\'epend pas de JDBC
-    \item Au-dessus du DAO, plus aucune \texttt{SQLException} (chapitre 2)
+    \item Au-dessus du service, plus aucune \texttt{SQLException}
   \end{itemize}
 \end{frame}
 
@@ -400,12 +399,8 @@ src/test/java/...
     \item Un DAO par table, derri\`ere une \textbf{interface} qui ne d\'epend pas de JDBC
     \item La \textbf{transaction} se d\'ecide dans le service, qui donne la m\^eme connexion \`a tous les DAO
     \item La pr\'esentation re\c{c}oit des \textbf{DTO} : ni entit\'es, ni \texttt{SQLException}
-    \item Ces patrons ne d\'ependent pas de la technologie :
-      \begin{itemize}
-        \item JDBC au TP4 ;
-        \item JPA au chapitre 5 (m\^emes interfaces, autre impl\'ementation) ;
-        \item Spring Data au chapitre 6 (les DAO sont g\'en\'er\'es).
-      \end{itemize}
+    \item Ces patrons ne d\'ependent pas de la technologie : JDBC au TP4, JPA au TP5 (m\^emes interfaces,
+      autre impl\'ementation)
   \end{itemize}
 \end{frame}
 
