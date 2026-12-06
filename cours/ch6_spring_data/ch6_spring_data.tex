@@ -28,13 +28,13 @@
 \begin{frame}{O\`u en est-on ?}
   \begin{datacard}
     \small
-    \begin{tabular}{@{}lp{5.2cm}p{5.2cm}@{}}
+    \begin{tabular}{@{}lp{5.0cm}p{4.6cm}@{}}
       \toprule
       \textbf{\'Etape} & \textbf{Ce qu'on \'ecrit} & \textbf{Ce qui est g\'en\'er\'e} \\
       \midrule
       JDBC (ch.\,1) & SQL, \texttt{PreparedStatement}, mapping \`a la main & --- \\
-      DAO (ch.\,5) & une classe par table, SQL ou JPQL & --- \\
-      JPA (ch.\,4) & entit\'es annot\'ees, JPQL & le SQL CRUD \\
+      DAO (ch.\,4) & une classe par table, SQL & --- \\
+      JPA (ch.\,5) & entit\'es annot\'ees, DAO en JPQL & le SQL CRUD \\
       Repository (TP6) & une interface \textbf{m\'etier} + son impl\'ementation JPA & le SQL CRUD \\
       \alert{Spring Data} & \alert{l'interface seulement} & le SQL \textbf{et} l'impl\'ementation \\
       \bottomrule
@@ -42,8 +42,8 @@
   \end{datacard}
   \vspace{2mm}
   \begin{itemize}
-    \item DAO : vocabulaire \textbf{technique}, une classe par table (\texttt{insertClient}, \texttt{updateClient})
-    \item Repository : une \textbf{collection d'objets m\'etier} dont on ignore le stockage (\texttt{save}, \texttt{findById}, \texttt{findComptesDuClient})
+    \item DAO : pens\'e \`a partir des \textbf{tables}, une classe par table (TP4, TP5)
+    \item Repository : une \textbf{collection d'objets m\'etier} dont on ignore le stockage (\texttt{save}, \texttt{findById}, \texttt{findComptesByClient})
   \end{itemize}
 \end{frame}
 
@@ -70,7 +70,7 @@
 \begin{lstlisting}[language=Java]
 class ClientRepositoryMemoire implements ClientRepository {
   private final Map<Integer, Client> donnees = new HashMap<>();
-  public void save(Client c)                 { donnees.put(c.getId(), c); }
+  public void save(Client c)                 { donnees.put(c.getNumClient(), c); }
   public Optional<Client> findById(int id)   { return Optional.ofNullable(donnees.get(id)); }
   public List<Client> findAll()              { return new ArrayList<>(donnees.values()); }
   public List<Compte> findComptesByClient(int id) {
@@ -81,7 +81,7 @@ class ClientRepositoryMemoire implements ClientRepository {
 @Test void soldeTotalDUnClient() {
   ClientRepository repo = new ClientRepositoryMemoire();
   repo.save(clientAvecDeuxComptes(1, 100, 50));
-  assertEquals(150, new BanqueService(repo).soldeTotal(1));   // aucun Docker, aucun SQL
+  assertEquals(new BigDecimal("150"), new BanqueService(repo).soldeTotal(1));  // aucun SQL
 }
 \end{lstlisting}
 \end{frame}
@@ -89,16 +89,15 @@ class ClientRepositoryMemoire implements ClientRepository {
 \begin{frame}[fragile]{Ce qui se r\'ep\`ete d'un Repository \`a l'autre}
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 public Optional<Client> findById(int id) {
   return Optional.ofNullable(
       em.find(Client.class, id));
 }
-public List<Client> findByVille(String v) {
-  return em.createQuery(
-      "SELECT c FROM Client c WHERE c.ville = :v",
-      Client.class)
-    .setParameter("v", v).getResultList();
+public List<Client> findByNomClient(String n) {
+  return em.createQuery("SELECT c FROM Client c "
+      + "WHERE c.nomClient = :n", Client.class)
+    .setParameter("n", n).getResultList();
 }
 \end{lstlisting}
     \end{column}
@@ -118,41 +117,31 @@ public List<Client> findByVille(String v) {
 \section{Spring Data JPA}
 
 \begin{frame}[fragile]{Mise en place (Spring Boot)}
-  \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \textbf{\texttt{pom.xml}}
-\begin{lstlisting}[language=XML]
-<dependency>
-  <groupId>org.springframework.boot</groupId>
-  <artifactId>spring-boot-starter-data-jpa</artifactId>
-</dependency>
-<dependency>
-  <groupId>org.postgresql</groupId>
-  <artifactId>postgresql</artifactId>
-  <scope>runtime</scope>
-</dependency>
+  \textbf{\texttt{pom.xml}}
+\begin{lstlisting}[language=XML,basicstyle=\lstcode\scriptsize]
+<dependency><groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
+<dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>
 \end{lstlisting}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \textbf{\texttt{application.properties}}
-\begin{lstlisting}[language={}]
+  \textbf{\texttt{application.properties}}
+\begin{lstlisting}[language={},basicstyle=\lstcode\scriptsize]
 spring.datasource.url=jdbc:postgresql://localhost:5432/banque_db
 spring.datasource.username=${DB_USER}
 spring.datasource.password=${DB_PASSWORD}
 spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.show-sql=true
+spring.jpa.hibernate.naming.physical-strategy=\
+    org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
 \end{lstlisting}
-      \begin{itemize}
-        \item Plus de \texttt{persistence.xml} ni d'\texttt{EntityManagerFactory} \`a cr\'eer
-        \item Pool de connexions (HikariCP) fourni
-        \item Les entit\'es JPA du chapitre 5 sont r\'eutilis\'ees telles quelles
-      \end{itemize}
-    \end{column}
-  \end{columns}
+  \begin{itemize}\small
+    \item Plus de \texttt{persistence.xml} ni d'\texttt{EntityManagerFactory} \`a cr\'eer ; pool de connexions fourni
+    \item Les entit\'es du chapitre 5 sont r\'eutilis\'ees. La derni\`ere ligne garde nos noms de colonnes : sans elle,
+      Spring cherche \texttt{num\_client} au lieu de \texttt{numClient}, et \texttt{validate} \'echoue
+  \end{itemize}
 \end{frame}
 
 \begin{frame}[fragile]{D\'eclarer un Repository : une interface suffit}
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 public interface ClientRepository extends JpaRepository<Client, Integer> {
   // rien a ecrire pour le CRUD
 }
@@ -165,8 +154,10 @@ public class BanqueService {
   }
 }
 \end{lstlisting}
-  \begin{itemize}
-    \item Au d\'emarrage, Spring \textbf{g\'en\`ere une classe} qui impl\'emente l'interface et l'injecte
+  \begin{itemize}\small
+    \item Au d\'emarrage, Spring \textbf{g\'en\`ere une classe} qui impl\'emente l'interface
+    \item \texttt{@Service} : Spring cr\'ee lui-m\^eme le service et passe \`a son constructeur le Repository g\'en\'er\'e
+      (\textbf{injection}) ; on n'\'ecrit jamais \texttt{new ClientRepository\ldots}
     \item M\'ethodes h\'erit\'ees : \texttt{save}, \texttt{saveAll}, \texttt{findById}, \texttt{findAll}, \texttt{existsById}, \texttt{count},
       \texttt{deleteById}, \texttt{findAll(Pageable)}, \texttt{findAll(Sort)}\ldots
     \item \texttt{Client} et \texttt{Integer} : type de l'entit\'e et type de sa cl\'e primaire
@@ -175,19 +166,20 @@ public class BanqueService {
 
 \begin{frame}[fragile]{Requ\^etes d\'eriv\'ees du nom de la m\'ethode}
 \begin{lstlisting}[language=Java]
-List<Client>  findByVille(String ville);
+List<Client>  findByNomClient(String nom);
 List<Client>  findByNomClientStartingWithOrderByNomClientAsc(String prefixe);
-long          countByVille(String ville);
+long          countByAgeClientGreaterThanEqual(int age);
 boolean       existsByNomClient(String nom);
-List<Compte>  findByClientNumClient(int numClient);         // dans CompteRepository
+List<Compte>  findByClientsNumClient(int numClient);        // dans CompteRepository
 List<Compte>  findBySoldeGreaterThanEqual(BigDecimal min);
 \end{lstlisting}
   SQL r\'eellement g\'en\'er\'e par Hibernate (extraits du journal) :
 \begin{lstlisting}[style=log]
-select ... from client c1_0 where c1_0.ville=?
-select ... from client c1_0 where c1_0.nom_client like ? escape '\' order by c1_0.nom_client
-select count(c1_0.num_client) from client c1_0 where c1_0.ville=?
-select ... from compte c1_0 left join client c2_0 on c2_0.num_client=c1_0.num_client where c2_0.num_client=?
+select ... from Client c1_0 where c1_0.nomClient=?
+select ... from Client c1_0 where c1_0.nomClient like ? escape '\' order by c1_0.nomClient
+select count(c1_0.numClient) from Client c1_0 where c1_0.ageClient>=?
+select ... from Compte c1_0 left join Compte_Client c2_0 on c1_0.numCompte=c2_0.numCompte
+ where c2_0.numClient=?
 \end{lstlisting}
   \begin{itemize}
     \item Mots-cl\'es : \texttt{And}, \texttt{Or}, \texttt{Between}, \texttt{LessThan}, \texttt{Like}, \texttt{In}, \texttt{IsNull}, \texttt{OrderBy}, \texttt{First10}\ldots
@@ -196,13 +188,13 @@ select ... from compte c1_0 left join client c2_0 on c2_0.num_client=c1_0.num_cl
 \end{frame}
 
 \begin{frame}[fragile]{Quand le nom devient trop long : \texttt{@Query}}
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 @Query("SELECT c FROM Client c WHERE size(c.comptes) >= :n")          // JPQL
 List<Client> avecAuMoins(@Param("n") int n);
 
-@Query(value = "SELECT * FROM client WHERE ville = ?1 LIMIT 5",      // SQL natif
+@Query(value = "SELECT * FROM Client WHERE ageClient >= ?1 LIMIT 5", // SQL natif
        nativeQuery = true)
-List<Client> cinqClientsDe(String ville);
+List<Client> cinqClientsDAuMoins(int age);
 
 @Modifying                                                           // UPDATE / DELETE
 @Query("UPDATE Compte c SET c.solde = c.solde - :m WHERE c.numCompte = :num AND c.solde >= :m")
@@ -211,7 +203,7 @@ int debiter(@Param("num") int num, @Param("m") BigDecimal m);         // nb de l
   \begin{itemize}
     \item \texttt{@Modifying} : mise \`a jour relative du chapitre 2 (\texttt{solde = solde - ?}), ex\'ecut\'ee dans une transaction
     \item \alert{Attention} : une requ\^ete \texttt{@Modifying} \textbf{contourne} le contexte de persistance et le compteur \texttt{@Version}
-      (v\'erifi\'e : la version du compte reste \`a 0)
+      (la version du compte ne change pas)
   \end{itemize}
 \end{frame}
 
@@ -219,12 +211,12 @@ int debiter(@Param("num") int num, @Param("m") BigDecimal m);         // nb de l
 \begin{lstlisting}[language=Java]
 public interface ClientResume {          // projection : seulement des getters
   String getNomClient();
-  String getVille();
+  String getPrenomClient();
 }
-List<ClientResume> findByVilleOrderByNomClient(String ville);
+List<ClientResume> findByAgeClientGreaterThanEqualOrderByNomClient(int age);
 \end{lstlisting}
 \begin{lstlisting}[style=log]
-select c1_0.nom_client,c1_0.ville from client c1_0 where c1_0.ville=? order by 1
+select c1_0.nomClient,c1_0.prenomClient from Client c1_0 where c1_0.ageClient>=? order by c1_0.nomClient
 \end{lstlisting}
   \begin{itemize}
     \item Seules les colonnes demand\'ees sont lues (chapitre 3 : \og pas de \texttt{SELECT *} \fg{})
@@ -236,20 +228,19 @@ select c1_0.nom_client,c1_0.ville from client c1_0 where c1_0.ville=? order by 1
 \begin{frame}[fragile]{Pagination : \texttt{Page} (OFFSET) ou \texttt{Window} (par cl\'e)}
   \textbf{Par num\'ero de page}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-Page<Client> findByVille(String v, Pageable p);
-Page<Client> page = repo.findByVille("Vannes", PageRequest.of(1, 20, Sort.by("nomClient")));
+Page<Client> page = repo.findAll(PageRequest.of(1, 20, Sort.by("nomClient")));  // methode heritee
 \end{lstlisting}
 \begin{lstlisting}[style=log]
-select ... where c1_0.ville=? order by c1_0.nom_client offset ? rows fetch first ? rows only
+select ... from Client c1_0 order by c1_0.nomClient offset ? rows fetch first ? rows only
 \end{lstlisting}
   \textbf{Par cl\'e (Spring Data 3.1+)}
 \begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
-Window<Client> findFirst20ByVilleOrderByNumClient(String v, ScrollPosition pos);
-Window<Client> w = repo.findFirst20ByVilleOrderByNumClient("Vannes", ScrollPosition.keyset());
-w = repo.findFirst20ByVilleOrderByNumClient("Vannes", w.positionAt(w.size() - 1));  // page suivante
+Window<Client> findFirst20ByOrderByNumClient(ScrollPosition pos);
+Window<Client> w = repo.findFirst20ByOrderByNumClient(ScrollPosition.keyset());
+w = repo.findFirst20ByOrderByNumClient(w.positionAt(w.size() - 1));       // page suivante
 \end{lstlisting}
 \begin{lstlisting}[style=log]
-select ... where c1_0.ville=? and (c1_0.num_client>?) order by c1_0.num_client fetch first ? rows only
+select ... from Client c1_0 where c1_0.numClient>? order by c1_0.numClient fetch first ? rows only
 \end{lstlisting}
   {\small \texttt{Page} est pratique (num\'ero de page, nombre total) mais repose sur \texttt{OFFSET}, lent sur les pages lointaines
   (chapitre 3). \texttt{Window} produit la pagination par cl\'e.}
@@ -259,21 +250,22 @@ select ... where c1_0.ville=? and (c1_0.num_client>?) order by c1_0.num_client f
 \section{Transactions et concurrence avec Spring}
 
 \begin{frame}[fragile]{\texttt{@Transactional} sur la couche service}
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}[language=Java,basicstyle=\lstcode\scriptsize]
 @Service
 public class BanqueService {
   @Transactional                                        // BEGIN ... COMMIT / ROLLBACK
   public void virer(int src, int dst, BigDecimal montant) {
     if (comptes.debiter(src, montant) == 0) throw new SoldeInsuffisantException(src);
-    comptes.crediter(dst, montant);
-    operations.save(new Operation(src, dst, montant));
+    if (comptes.crediter(dst, montant) == 0) throw new CompteInconnuException(dst);
+    operations.save(new Operation(comptes.getReferenceById(src), "RETRAIT", montant));
+    operations.save(new Operation(comptes.getReferenceById(dst), "DEPOT", montant));
   }
   @Transactional(readOnly = true)
   public BigDecimal soldeTotal(int numClient) { ... }
 }
 \end{lstlisting}
-  \begin{itemize}
-    \item Remplace le sch\'ema \texttt{setAutoCommit(false)} / \texttt{commit()} / \texttt{rollback()} du chapitre 2
+  \begin{itemize}\footnotesize
+    \item Remplace \texttt{setAutoCommit(false)} / \texttt{commit()} / \texttt{rollback()} (chapitre 2) et \texttt{EntityTransaction} (chapitre 5)
     \item Rollback par d\'efaut sur les exceptions \textbf{non v\'erifi\'ees} (\texttt{RuntimeException}) seulement ;
       sinon : \texttt{@Transactional(rollbackFor = Exception.class)}
     \item Niveau d'isolation : \texttt{@Transactional(isolation = Isolation.REPEATABLE\_READ)}
@@ -296,18 +288,18 @@ public class Compte {
     \end{column}
     \begin{column}{0.55\textwidth}
 \begin{lstlisting}[style=log]
-update compte set num_client=?,solde=?,version=?
- where num_compte=? and version=?
+update Compte set solde=?,typeCompte=?,version=?
+ where numCompte=? and version=?
 \end{lstlisting}
       Si la ligne a chang\'e depuis la lecture :\\[1mm]
       \texttt{\footnotesize ObjectOptimisticLockingFailureException:}\\
-      \texttt{\footnotesize Row was updated or deleted by another transaction}
+      \texttt{\footnotesize Unexpected row count (expected row count 1 but was 0)}
     \end{column}
   \end{columns}
   \vspace{2mm}
   \begin{itemize}
     \item C'est la \og solution 3 \fg{} du chapitre 2, \'ecrite par Hibernate
-    \item \`A attraper dans le contr\^oleur : message \og donn\'ees modifi\'ees entre-temps, rechargez \fg{} ou nouvelle tentative
+    \item \`A attraper dans la pr\'esentation : message \og donn\'ees modifi\'ees entre-temps, rechargez \fg{} ou nouvelle tentative
   \end{itemize}
 \end{frame}
 
@@ -318,12 +310,12 @@ update compte set num_client=?,solde=?,version=?
 Optional<Compte> findPourMaj(@Param("num") int num);
 \end{lstlisting}
 \begin{lstlisting}[style=log]
-select ... from compte c1_0 where c1_0.num_compte=? for no key update
+select ... from Compte c1_0 where c1_0.numCompte=? for no key update of c1_0
 \end{lstlisting}
   \begin{itemize}
     \item \og Solution 2 \fg{} du chapitre 2. Sur PostgreSQL, Hibernate produit \texttt{FOR NO KEY UPDATE}, une variante de
       \texttt{FOR UPDATE} qui ne bloque pas les insertions de lignes filles r\'ef\'eren\c{c}ant ce compte
-    \item Appel\'ee hors transaction : \texttt{InvalidDataAccessApiUsageException: Query requires transaction be in progress}
+    \item Appel\'ee hors transaction : \texttt{InvalidDataAccessApiUsageException: No active transaction}
   \end{itemize}
 \end{frame}
 
@@ -334,27 +326,29 @@ select ... from compte c1_0 where c1_0.num_compte=? for no key update
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
 \begin{lstlisting}[language=Java]
-for (Client c : repo.findByVille("Vannes"))
+for (Client c : repo.findAll())
   System.out.println(c.getComptes().size());
 \end{lstlisting}
 \begin{lstlisting}[style=log]
-select ... from client c1_0 where c1_0.ville=?
-select ... from compte c1_0 where c1_0.num_client=?
-select ... from compte c1_0 where c1_0.num_client=?
-select ... from compte c1_0 where c1_0.num_client=?
+select ... from Client c1_0
+select ... from Compte_Client c1_0
+  join Compte c1_1 on ... where c1_0.numClient=?
+select ... (idem, client suivant)
+select ... (idem, client suivant)
 \end{lstlisting}
       \centering\alert{1 + N requ\^etes}
     \end{column}
     \begin{column}{0.49\textwidth}
 \begin{lstlisting}[language=Java]
 @EntityGraph(attributePaths = "comptes")
-List<Client> findWithComptesByVille(String v);
+List<Client> findWithComptesBy();
 \end{lstlisting}
 \begin{lstlisting}[style=log]
-select ... from client c1_0
-  left join compte c2_0
-    on c1_0.num_client=c2_0.num_client
- where c1_0.ville=?
+select ... from Client c1_0
+  left join Compte_Client c2_0
+    on c1_0.numClient=c2_0.numClient
+  left join Compte c2_1
+    on c2_1.numCompte=c2_0.numCompte
 \end{lstlisting}
       \centering\textbf{1 requ\^ete}
     \end{column}
@@ -367,12 +361,12 @@ select ... from client c1_0
   \begin{itemize}
     \item Requ\^etes analytiques complexes (fen\^etres, CTE r\'ecursives) : \texttt{@Query(nativeQuery = true)}
     \item Traitements de masse : un seul \texttt{UPDATE} plut\^ot que charger 100\,000 entit\'es
-    \item Logique ex\'ecut\'ee dans la base (chapitre 7) :
   \end{itemize}
 \begin{lstlisting}[language=Java]
 @Modifying
-@Query(value = "CALL virement(:src, :dst, CAST(:m AS NUMERIC))", nativeQuery = true)
-void virement(@Param("src") int src, @Param("dst") int dst, @Param("m") BigDecimal m);
+@Query(value = "UPDATE Compte SET solde = solde * 1.02 WHERE typeCompte = 'EPARGNE'",
+       nativeQuery = true)
+int verserInterets();                         // une requete, quel que soit le nombre de comptes
 \end{lstlisting}
   \begin{itemize}
     \item Spring Data ne masque pas la base : il faut savoir lire le SQL qu'il produit (chapitres 1 \`a 3)
