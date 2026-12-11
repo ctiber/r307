@@ -52,16 +52,18 @@ Chapitres : 1 JDBC · 2 Transactions et concurrence · 3 Index et optimisation �
 | 7 | 7 | 7 | 49 (30/11) | TP2 (2/3) : table associative, gestion des exceptions | tp/tp2_transactions |
 | 8 | 8 | 8 | 49 | TP2 (3/3) : concurrence d'accès (psql à deux terminaux, puis Java) | tp/tp2_transactions |
 | 9 | — | 9 | 49 | Gr A et C : Ch. 3 Index (30 min) + TP3 Index (1 h) | cours/ch3_index, tp/tp3_index |
-| 10 | 9 | 10 | 50 (07/12) | Ch. 4 DAO/DTO (45 min) + TP4 (1/2) : DAO par table, DTO | cours/ch4_dao_dto, tp/tp4_dao_dto |
-| 11 | 10 | 11 | 50 | TP4 (2/2) : service et frontière de transaction + rendu | tp/tp4_dao_dto |
+| 10 | 9 | 10 | 50 (07/12) | Fin des TP précédents + Ch. 4 DAO/DTO (en fin de séance) | cours/ch4_dao_dto |
+| 11 | 10 | 11 | 50 | TP4 DAO/DTO (séance entière) + rendu ; tests facultatifs | tp/tp4_dao_dto |
 | — | 11 | — | 51 (14/12) | Gr B : Ch. 3 Index (30 min) + TP3 Index (1 h) | cours/ch3_index, tp/tp3_index |
-| 12 | 12 | 12 (sem. 50) | 51 | Ch. 5 JPA (45 min) + TP5 (1/2) : configuration, entités | cours/ch5_jpa, tp/tp5_jpa |
+| 12 | 12 | 12 (sem. 50) | 51 | Ch. 5 JPA + TP5 (1/2) : configuration, entités | cours/ch5_jpa, tp/tp5_jpa |
 | 13 | 13 | 13 | 51 | TP5 (2/2) : DAO en JPA, service + rendu | tp/tp5_jpa |
-| 14 | 14 | 14 | 51 | Ch. 6 Repository et Spring Data (45 min) + TP6 (45 min) + rendu | cours/ch6_spring_data, tp/tp6_repository |
-| 15 | 15 | 15 | 51 | Ch. 7 Procédures stockées, curseurs, exceptions, triggers | cours/ch7_plpgsql |
-| 16 | 16 | 16 | 02 (04/01) | TP7 (1/2) : virement (exceptions, appel JDBC), curseurs | tp/tp7_plpgsql |
-| 17 | 17 | 17 | 02 | TP7 (2/2) : triggers + rendu final | tp/tp7_plpgsql |
-| 18 | 18 | 18 | 02 | Quiz (vendredi 08/01) | |
+| 14 | 14 | 14 | 51 | Ch. 6 Repository et Spring Data + TP6 (1/2) | cours/ch6_spring_data, tp/tp6_repository |
+| 15 | 15 | 15 | 51 | TP6 (2/2) + rendu | tp/tp6_repository |
+| 16 | 16 | 16 | 02 (04/01) | Fin du TP6 si nécessaire + Ch. 7 Procédures stockées, curseurs, exceptions, triggers | tp/tp6_repository, cours/ch7_plpgsql |
+| 17 | 17 | 17 | 02 | TP7 (1/2) : virement (exceptions, appel JDBC), curseurs | tp/tp7_plpgsql |
+| 18 | 18 | 18 | 02 | TP7 (2/2) : triggers + rendu final | tp/tp7_plpgsql |
+
+**Quiz** : un seul, à la fin du cours, le vendredi 08/01.
 
 Les parties facultatives des TP4 et TP5 se font si le temps le permet ; elles ne sont pas exigées au rendu.
 

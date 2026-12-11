@@ -7,7 +7,7 @@
 
 \rtpheader{5}{Java Persistence API (JPA)}
 \section{Introduction}
-Au TP4, vous avez rangé tout le SQL de l'application dans des DAO JDBC, et la logique métier dans \texttt{BanqueService}. Dans ce TP, vous écrivez une \textbf{seconde implémentation} de ces DAO avec JPA (chapitre 5) : les classes métier deviennent des entités JPA, et les requêtes SQL sont remplacées par \texttt{EntityManager} et JPQL. Les DTO et les tests du TP4 sont réutilisés tels quels.
+Au TP4, vous avez rangé tout le SQL de l'application dans des DAO JDBC, et la logique métier dans \texttt{BanqueService}. Dans ce TP, vous écrivez une \textbf{seconde implémentation} de ces DAO avec JPA (chapitre 5) : les classes métier deviennent des entités JPA, et les requêtes SQL sont remplacées par \texttt{EntityManager} et JPQL. Les DTO du TP4 sont réutilisés tels quels, ainsi que ses tests si vous les avez écrits.
 
 \section{Diagramme de la base de données}
 \begin{center}
@@ -250,16 +250,16 @@ Les parties marqu\'ees \textbf{facultatif} se font si vous avez le temps : elles
         \texttt{EntityManager} et les DAO JPA, et g\`ere la transaction avec \texttt{EntityTransaction}.
         Construisez les DTO \textbf{avant} \texttt{em.close()} (diapo \og Lire avant \texttt{em.close()} \fg{}) :
         sinon, lire une collection \texttt{LAZY} l\`eve une \texttt{LazyInitializationException}.
-  \item Faites tourner les tests du TP4 sur \texttt{BanqueServiceJpa}. Quelles lignes du service avez-vous d\^u changer ?
-        Lesquelles sont rest\'ees identiques ?
+  \item Essayez \texttt{BanqueServiceJpa} dans le \texttt{Main} : un virement, puis la fiche des clients concern\'es.
+        Si vous avez \'ecrit des tests au TP4, faites-les tourner sur \texttt{BanqueServiceJpa}.
+        Quelles lignes du service avez-vous d\^u changer ? Lesquelles sont rest\'ees identiques ?
 \end{enumerate}
 \end{exobox}
 
 \section{Pour aller plus loin (facultatif)}
 
 \begin{itemize}
-  \item Si vous avez fait la partie facultative du TP4 : \texttt{releve} dans \texttt{BanqueServiceJpa}, et les tests
-        suppl\'ementaires relanc\'es sur ce service.
+  \item Si vous avez fait le relev\'e au TP4 (partie facultative) : \texttt{releve} dans \texttt{BanqueServiceJpa}.
   \item Les entit\'es \texttt{Agent} et \texttt{Agence} (voir l'encadr\'e \og P\'erim\`etre du TP \fg{}).
   \item Un \texttt{Dockerfile} pour l'application, et son service dans \texttt{docker-compose.yml}.
 \end{itemize}
@@ -280,7 +280,7 @@ Les parties marqu\'ees \textbf{facultatif} se font si vous avez le temps : elles
 \item Un dépôt Git sur le GitLab de l'UBS (\url{https://forgens.univ-ubs.fr/gitlab/}) contenant votre code source.
 \item Dans le README : comment construire et exécuter l'application, et les différences entre vos DAO JDBC (TP4)
       et JPA (requêtes écrites ou générées, lignes du service qui ont changé).
-\item Les tests passent avec \texttt{mvn test} sur les deux services.
+\item Si vous avez écrit des tests : ils passent avec \texttt{mvn test} sur les deux services.
 \end{itemize}
 
 \end{document}

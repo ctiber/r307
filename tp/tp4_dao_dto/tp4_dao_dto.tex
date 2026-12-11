@@ -24,7 +24,7 @@ Dans ce TP, vous restructurez votre application \textbf{toujours en JDBC}, selon
 Au TP5, vous \'ecrirez une seconde impl\'ementation des m\^emes interfaces DAO avec JPA : dans le service, seules
 la cr\'eation des DAO et la transaction changeront ; les r\`egles m\'etier resteront identiques.
 
-\begin{infobox}[P\'erim\`etre du TP (2 s\'eances)]
+\begin{infobox}[P\'erim\`etre du TP]
 On se limite aux tables \texttt{Client}, \texttt{Compte}, \texttt{Compte\_Client} et \texttt{Operation} (sch\'ema du TP2).
 \texttt{Agent} et \texttt{Agence} sont facultatives.
 Les parties marqu\'ees \textbf{facultatif} se font si vous avez le temps : elles ne sont pas exig\'ees au rendu.
@@ -88,7 +88,7 @@ public class DataAccessException extends RuntimeException {
 }
 \end{lstlisting}
 
-\section{Les DAO (1\textsuperscript{re} s\'eance)}
+\section{Les DAO}
 
 Interface commune \`a tous les DAO (\texttt{T} : la classe de l'entit\'e, \texttt{K} : le type de sa cl\'e) :
 \begin{lstlisting}[language=Java]
@@ -172,7 +172,7 @@ public record ClientResumeDTO(int numClient, String nom, String prenom,
 \end{enumerate}
 \end{exobox}
 
-\section{La couche service (2\textsuperscript{e} s\'eance)}
+\section{La couche service}
 
 Le service ne contient aucune requ\^ete SQL. Pour chaque traitement, il ouvre une connexion, cr\'ee les DAO dont il a
 besoin, et d\'ecide du \texttt{commit} ou du \texttt{rollback} (chapitre 4, \og O\`u placer la fronti\`ere de transaction ? \fg).
@@ -194,7 +194,7 @@ Il signale les erreurs m\'etier par des exceptions m\'etier.
 \end{enumerate}
 \end{exobox}
 
-\section{Tests}
+\section{Tests (facultatif)}
 
 Ajoutez JUnit 5 au \texttt{pom.xml} :
 \begin{lstlisting}[language=xml]
@@ -213,6 +213,9 @@ utilis\'es dans un \'etat connu (soldes fix\'es par un \texttt{UPDATE}).
   \item Virement nominal : les deux soldes changent du montant, et deux op\'erations sont ajout\'ees.
   \item Solde insuffisant : \texttt{SoldeInsuffisantException} est lev\'ee (\texttt{assertThrows}), les deux soldes sont
         \textbf{inchang\'es} et \textbf{aucune} op\'eration n'est ajout\'ee. Qu'est-ce qui le garantit ?
+  \item Virement vers un compte inexistant : \texttt{CompteInconnuException}, et le solde de la source est inchang\'e.
+  \item \texttt{ficheClient} d'un client inexistant l\`eve \texttt{ClientInconnuException}.
+  \item Tests du mapper : \texttt{versResume} d'un client sans compte donne 0 compte et un total de 0.
 \end{enumerate}
 \end{exobox}
 
@@ -233,14 +236,6 @@ utilis\'es dans un \'etat connu (soldes fix\'es par un \texttt{UPDATE}).
 \end{enumerate}
 \end{exobox}
 
-\begin{exobox}{Tests suppl\'ementaires}
-\begin{enumerate}[label=\alph*)]
-  \item Virement vers un compte inexistant : \texttt{CompteInconnuException}, et le solde de la source est inchang\'e.
-  \item \texttt{ficheClient} d'un client inexistant l\`eve \texttt{ClientInconnuException}.
-  \item Tests du mapper : \texttt{versResume} d'un client sans compte donne 0 compte et un total de 0.
-\end{enumerate}
-\end{exobox}
-
 \begin{exobox}{La liste des clients, et le probl\`eme N+1}
 \begin{enumerate}[label=\alph*)]
   \item Ajoutez \texttt{List<ClientResumeDTO> tousLesClients()} au service, en r\'eutilisant \texttt{ClientDAO.trouverTous()}
@@ -257,7 +252,7 @@ utilis\'es dans un \'etat connu (soldes fix\'es par un \texttt{UPDATE}).
   \item Le d\'ep\^ot Git du projet, sans \texttt{BanqueDAO}, avec les paquetages ci-dessus.
   \item Dans le README : l'arborescence des paquetages, le r\^ole de chacun en une phrase, et votre r\'eponse
         \`a la question e) de l'exercice 1.
-  \item Les tests passent avec \texttt{mvn test} (base lanc\'ee avec \texttt{docker compose up}).
+  \item Si vous avez \'ecrit des tests : ils passent avec \texttt{mvn test} (base lanc\'ee avec \texttt{docker compose up}).
 \end{itemize}
 
 \end{document}
